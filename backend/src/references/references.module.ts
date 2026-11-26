@@ -5,11 +5,12 @@ import { ReferencesController, StaffReferencesController, ReferenceSubmissionCon
 import { ReferencesSchedulerService } from './references-scheduler.service';
 import { StaffReference } from './reference.entity';
 import { StaffProfile } from '../staff/staff-profile.entity';
+import { User } from '../users/user.entity';
 import { EmailModule } from '../email/email.module';
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([StaffReference, StaffProfile]),
+        TypeOrmModule.forFeature([StaffReference, StaffProfile, User]),
         EmailModule,
     ],
     controllers: [ReferencesController, StaffReferencesController, ReferenceSubmissionController],

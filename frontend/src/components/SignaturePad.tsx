@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import SignatureCanvas from 'react-signature-canvas';
-import { Box, Button, Group, Paper, Text, Modal } from '@mantine/core';
+import { Box, Button, Group, Paper, Text, Modal, TextInput } from '@mantine/core';
 import { X } from 'lucide-react';
 
 interface SignaturePadProps {
@@ -197,3 +197,41 @@ export const SignaturePad = ({
         </>
     );
 };
+
+/** A stored drawing is a canvas data URL. Anything else is a typed name. */
+export function isDrawnSignature(value?: string | null): boolean {
+    return typeof value === 'string' && value.startsWith('data:image');
+}
+
+export function ElectronicSignatureField({
+    value,
+    onChange,
+    onBlur,
+    readOnly = false,
+}: {
+    value?: string;
+    onChange?: (value: string) => void;
+    onBlur?: (value: string) => void;
+    readOnly?: boolean;
+}) {
+    if (typeof value === 'string' && value.startsWith('data:image')) {
+        return (
+            <Paper withBorder p="sm" style={{ display: 'inline-block' }}>
+                <img
+                    src={value}
+                    alt="Signature"
+                    style={{ maxWidth: '200px', maxHeight: '80px', display: 'block' }}
+                />
+            </Paper>
+        );
+    }
+    return (
+        <TextInput
+            label="Electronic Signature (Typed Full Name)"
+            value={value || ''}
+            readOnly={readOnly}
+            onChange={(event) => onChange?.(event.currentTarget.value)}
+            onBlur={(event) => onBlur?.(event.currentTarget.value)}
+        />
+    );
+}

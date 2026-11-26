@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import Imap from 'node-imap';
 
 @Injectable()
 export class EmailService {
+    private readonly logger = new Logger(EmailService.name);
     private transporter;
 
     constructor() {
@@ -194,6 +195,37 @@ export class EmailService {
             return info;
         } catch (error) {
             this.logNodemailerError('sendOtp', error);
+            throw new Error('Failed to send email');
+        }
+    }
+
+    async sendTemporaryPasswordEmail(to: string, fullName: string, password: string) {
+        const safeName = escapeHtml(fullName);
+        const safePassword = escapeHtml(password);
+        const mailOptions = {
+            from: `"Lets Care All HR" <${process.env.EMAIL_USER}>`,
+            to,
+            subject: 'Your Lets Care All password has been reset',
+            html: `
+                <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
+                    <h2 style="color: #00659D;">Password reset</h2>
+                    <p>Hello ${safeName},</p>
+                    <p>An administrator has reset the password for your Lets Care All HR account. Your new temporary password is:</p>
+                    <div style="background: #f4f4f4; padding: 15px; font-size: 20px; font-weight: bold; text-align: center; letter-spacing: 1px; border-radius: 5px; margin: 20px 0;">
+                        ${safePassword}
+                    </div>
+                    <p>Sign in with this password and change it immediately.</p>
+                    <p style="font-size: 12px; color: #777;">If you did not expect this email, contact HR.</p>
+                </div>
+            `,
+        };
+
+        try {
+            const info = await this.transporter.sendMail(mailOptions);
+            console.log('Message sent: %s', info.messageId);
+            return info;
+        } catch (error) {
+            this.logNodemailerError('sendTemporaryPasswordEmail', error);
             throw new Error('Failed to send email');
         }
     }
@@ -440,6 +472,7 @@ export class EmailService {
             reviewDate: string;
             notes?: string;
         },
+        caller = 'sendReviewScheduleEmail',
     ) {
         const formLabel =
             payload.formType === 'appraisal'
@@ -453,23 +486,7 @@ export class EmailService {
             to: toEmail,
             cc: this.resolveCc(toEmail),
             subject: `${formLabel} scheduled - Lets Care All`,
-            html: `
-                <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px;">
-                    <div style="background: linear-gradient(135deg, #139639 0%, #0e7a2d 100%); padding: 20px; text-align: center; margin-bottom: 24px;">
-                        <h1 style="color: white; margin: 0; font-size: 22px;">LETS CARE ALL</h1>
-                        <p style="color: rgba(255,255,255,0.9); margin: 6px 0 0 0;">${formLabel} Scheduled</p>
-                    </div>
-                    <p>Hello ${payload.staffName},</p>
-                    <p>Your <strong>${formLabel.toLowerCase()}</strong> has been scheduled for <strong>${payload.reviewDate}</strong>.</p>
-                    ${
-                        payload.notes
-                            ? `<p><strong>Notes:</strong><br/>${payload.notes.replace(/\n/g, '<br/>')}</p>`
-                            : ''
-                    }
-                    <p>Please log in to the HR platform for full details.</p>
-                    <p style="margin-top: 24px;">Regards,<br/><strong>Lets Care All HR Team</strong></p>
-                </div>
-            `,
+            html: buildReviewScheduleEmailHtml(payload, caller, (message) => this.logger.warn(message)),
         };
 
         try {
@@ -482,4 +499,68 @@ export class EmailService {
             throw new Error('Failed to send review schedule email');
         }
     }
+}
+
+export function buildReviewScheduleEmailHtml(
+    payload: {
+        formType: string;
+        staffName: string;
+        reviewDate: string;
+        notes?: string;
+    },
+    caller = 'sendReviewScheduleEmail',
+    warn: (message: string) => void = (message) => console.warn(message),
+): string {
+    const formLabel =
+        payload.formType === 'appraisal'
+            ? 'Appraisal'
+            : payload.formType === 'supervision'
+              ? 'Supervision'
+              : 'Review';
+    const notesBlock = reviewScheduleNotesBlock(payload.notes, caller, warn);
+
+    return `
+                <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px;">
+                    <div style="background: linear-gradient(135deg, #139639 0%, #0e7a2d 100%); padding: 20px; text-align: center; margin-bottom: 24px;">
+                        <h1 style="color: white; margin: 0; font-size: 22px;">LETS CARE ALL</h1>
+                        <p style="color: rgba(255,255,255,0.9); margin: 6px 0 0 0;">${escapeHtml(formLabel)} Scheduled</p>
+                    </div>
+                    <p>Hello ${escapeHtml(payload.staffName || '')},</p>
+                    <p>Your <strong>${escapeHtml(formLabel.toLowerCase())}</strong> has been scheduled for <strong>${escapeHtml(payload.reviewDate || '')}</strong>.</p>
+                    ${notesBlock}
+                    <p>Please log in to the HR platform for full details.</p>
+                    <p style="margin-top: 24px;">Regards,<br/><strong>Lets Care All HR Team</strong></p>
+                </div>
+            `;
+}
+
+function reviewScheduleNotesBlock(
+    notes: string | undefined,
+    caller: string,
+    warn: (message: string) => void,
+): string {
+    const value = (notes ?? '').trim();
+    if (!value) return '';
+    if (value.startsWith('{') || value.startsWith('[') || parsesAsJson(value)) {
+        warn(`Suppressed review-schedule notes that are not plain text (caller: ${caller})`);
+        return '';
+    }
+    return `<p><strong>Notes:</strong><br/>${escapeHtml(value).replace(/\n/g, '<br/>')}</p>`;
+}
+
+function parsesAsJson(value: string): boolean {
+    try {
+        JSON.parse(value);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }

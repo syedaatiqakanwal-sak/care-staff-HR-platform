@@ -30,6 +30,7 @@ import {
     RefreshCw,
     Download,
     Send,
+    Trash2,
 } from 'lucide-react';
 import axios from 'axios';
 import { notifications } from '@mantine/notifications';
@@ -78,6 +79,8 @@ export const ReferenceAnalyticsPage = () => {
     const [sendingReminders, setSendingReminders] = useState(false);
     const [reminderResult, setReminderResult] = useState<any>(null);
     const [remindingId, setRemindingId] = useState<string | null>(null);
+    const [confirmDeleteRef, setConfirmDeleteRef] = useState<Reference | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
     const [confirmReminderRef, setConfirmReminderRef] = useState<Reference | null>(null);
 
     const MAX_REMINDERS = 4;
@@ -324,6 +327,34 @@ export const ReferenceAnalyticsPage = () => {
         }
     };
 
+    const confirmDeleteReference = async () => {
+        const ref = confirmDeleteRef;
+        if (!ref) return;
+        try {
+            setDeletingId(ref.id);
+            const token = localStorage.getItem('token');
+            await axios.delete(`/api/v1/references/${ref.id}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            notifications.show({
+                title: 'Reference deleted',
+                message: `Deleted the reference for ${getCandidateName(ref)} from ${ref.name}.`,
+                color: 'green',
+            });
+            setConfirmDeleteRef(null);
+            await loadData(true);
+        } catch (error: any) {
+            const message = error.response?.data?.message || error.message || 'Failed to delete reference';
+            notifications.show({
+                title: 'Error',
+                message: Array.isArray(message) ? message.join(' ') : message,
+                color: 'red',
+            });
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
     // Reminder-eligible — must match backend processAutomatedReminders():
     // - not submitted
     // - under 4-reminder cap
@@ -394,7 +425,7 @@ export const ReferenceAnalyticsPage = () => {
                         >
                             Send Reminders ({reminderReferences.length})
                         </Button>
-                        <Button leftSection={<RefreshCw size={16} />} onClick={loadData} variant="light" w={{ base: '100%', xs: 'auto' }}>
+                        <Button leftSection={<RefreshCw size={16} />} onClick={() => { void loadData(); }} variant="light" w={{ base: '100%', xs: 'auto' }}>
                             Refresh
                         </Button>
                     </Group>
@@ -547,7 +578,7 @@ export const ReferenceAnalyticsPage = () => {
                             <Table.Thead>
                                 <Table.Tr>
                                     <Table.Th>Learner Name</Table.Th>
-                                    <Table.Th>Reference Name</Table.Th>
+                                    <Table.Th>Referee's Name</Table.Th>
                                     <Table.Th>Email</Table.Th>
                                     <Table.Th>Type</Table.Th>
                                     <Table.Th>Email Sent</Table.Th>
@@ -598,7 +629,7 @@ export const ReferenceAnalyticsPage = () => {
                                                 </Badge>
                                             </Table.Td>
                                             <Table.Td>
-                                                <Group gap="xs">
+                                                <Group gap="xs" wrap="nowrap">
                                                     {ref.status === 'submitted' && (
                                                         <>
                                                             <Tooltip label="View Reference Form">
@@ -648,6 +679,17 @@ export const ReferenceAnalyticsPage = () => {
                                                             </Tooltip>
                                                         </Group>
                                                     )}
+                                                    <Tooltip label="Delete reference">
+                                                        <ActionIcon
+                                                            variant="light"
+                                                            color="red"
+                                                            aria-label={`Delete reference for ${getCandidateName(ref)} from ${ref.name}`}
+                                                            loading={deletingId === ref.id}
+                                                            onClick={() => setConfirmDeleteRef(ref)}
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </ActionIcon>
+                                                    </Tooltip>
                                                 </Group>
                                             </Table.Td>
                                         </Table.Tr>
@@ -707,6 +749,25 @@ export const ReferenceAnalyticsPage = () => {
                 }
                 onCancel={() => setConfirmReminderRef(null)}
                 onConfirm={confirmSendSingleReminder}
+            />
+
+            <AppConfirmModal
+                opened={!!confirmDeleteRef}
+                loading={!!deletingId}
+                options={
+                    confirmDeleteRef
+                        ? {
+                              title: 'Delete reference',
+                              message: `Delete the reference for ${getCandidateName(confirmDeleteRef)} from referee ${confirmDeleteRef.name}? This cannot be undone.`,
+                              confirmLabel: 'Delete',
+                              confirmColor: 'red',
+                          }
+                        : null
+                }
+                onCancel={() => {
+                    if (!deletingId) setConfirmDeleteRef(null);
+                }}
+                onConfirm={confirmDeleteReference}
             />
         </Container>
     );

@@ -86,14 +86,14 @@ export class StaffProfile {
     @Column({ nullable: true })
     title: string;
 
-    @Column({ nullable: true })
-    dateOfBirth: Date;
+    @Column({ type: 'date', nullable: true })
+    dateOfBirth: string | null;
 
-    @Column({ nullable: true })
-    inductionDate: Date;
+    @Column({ type: 'date', nullable: true })
+    inductionDate: string | null;
 
-    @Column({ nullable: true })
-    rapidInductionDate: Date;
+    @Column({ type: 'date', nullable: true })
+    rapidInductionDate: string | null;
 
     @Column({ nullable: true })
     profilePicture: string; // Path to profile picture file

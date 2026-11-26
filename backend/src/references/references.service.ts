@@ -1,9 +1,13 @@
-import { Injectable, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, In, Brackets } from 'typeorm';
 import { StaffReference, ReferenceStatus } from './reference.entity';
 import { StaffProfile } from '../staff/staff-profile.entity';
+import { User, UserRole } from '../users/user.entity';
+import { NotificationsService } from '../notifications/notifications.service';
 import { EmailService } from '../email/email.service';
+import { AuditService } from '../audit/audit.service';
+import { AuditAction } from '../audit/audit-action.enum';
 import * as crypto from 'crypto';
 import * as puppeteer from 'puppeteer';
 import { puppeteerLaunchOptions } from '../common/puppeteer-pool';
@@ -22,13 +26,19 @@ const SUBSEQUENT_REMINDER_INTERVAL_DAYS = 7;
 
 @Injectable()
 export class ReferencesService {
+    private readonly logger = new Logger(ReferencesService.name);
+
     constructor(
         @InjectRepository(StaffReference)
         private referencesRepository: Repository<StaffReference>,
         @InjectRepository(StaffProfile)
         private staffRepository: Repository<StaffProfile>,
+        @InjectRepository(User)
+        private readonly usersRepository: Repository<User>,
         private emailService: EmailService,
         private readonly r2: R2FilesService,
+        private readonly notificationsService: NotificationsService,
+        private readonly audit: AuditService,
     ) { }
 
     async resolveStaffProfileId(staffIdOrUserId: string): Promise<string> {
@@ -177,8 +187,36 @@ export class ReferencesService {
         return this.findOne(id);
     }
 
-    async remove(id: string): Promise<void> {
+    /**
+     * Delete a reference. The stored file, if there is one, is removed first.
+     * The row is removed only after that succeeds, matching the DBS declaration delete.
+     */
+    async remove(id: string, requestUser: { userId: string; role: string }): Promise<void> {
+        const reference = await this.referencesRepository.findOne({
+            where: { id },
+            relations: ['staff'],
+        });
+        if (!reference) {
+            throw new NotFoundException('Reference not found');
+        }
+        const stored = (reference.uploadedFilePath || '').trim();
+        if (stored) {
+            await this.r2.deleteStoredFileOrThrow(stored);
+        }
         await this.referencesRepository.delete(id);
+        const staff = reference.staff;
+        const candidate = staff
+            ? `${staff.firstName || ''} ${staff.middleName || ''} ${staff.lastName || ''}`.replace(/\s+/g, ' ').trim()
+            : '';
+        const referee = (reference.name || '').trim();
+        await this.audit.log({
+            userId: requestUser.userId,
+            userRole: requestUser.role,
+            action: AuditAction.DELETE,
+            entityType: 'reference',
+            entityId: id,
+            summary: `Deleted reference for ${candidate || 'unknown candidate'} from referee ${referee || 'unknown referee'}`,
+        });
     }
 
     async generateReferencePDF(reference: StaffReference): Promise<Buffer> {
@@ -390,7 +428,7 @@ export class ReferencesService {
                 <table>
                     <thead>
                         <tr>
-                            <th>Criteria: Assign (✔ or X) to the applicant's performance</th>
+                            <th>Criteria: Fill in the circle that best matches the candidate's performance</th>
                             <th class="checkbox-cell">Excellent</th>
                             <th class="checkbox-cell">Good</th>
                             <th class="checkbox-cell">Average</th>
@@ -499,7 +537,7 @@ export class ReferencesService {
                 <div class="office-use">
                     <div class="section-title">OFFICE USE ONLY</div>
                     <div class="form-row">
-                        <div class="form-label">Reference verified via email by Name:</div>
+                        <div class="form-label">Reference verified by Name:</div>
                         <div class="form-value">&nbsp;</div>
                     </div>
                     <div class="form-row">
@@ -749,7 +787,7 @@ export class ReferencesService {
                 <table>
                     <thead>
                         <tr>
-                            <th>Criteria: Assign (✔ or X) to the Candidate's performance</th>
+                            <th>Criteria: Fill in the circle that best matches the candidate's performance</th>
                             <th class="checkbox-cell">Excellent</th>
                             <th class="checkbox-cell">Good</th>
                             <th class="checkbox-cell">Average</th>
@@ -812,7 +850,7 @@ export class ReferencesService {
                 <table>
                     <thead>
                         <tr>
-                            <th>Criteria: Assign X to the Candidate's performance</th>
+                            <th>Criteria: Fill in the circle that best matches the candidate's performance</th>
                             <th class="checkbox-cell">Excellent</th>
                             <th class="checkbox-cell">Good</th>
                             <th class="checkbox-cell">Average</th>
@@ -860,7 +898,7 @@ export class ReferencesService {
 
                 <div class="form-section">
                     <div class="form-row">
-                        <div class="form-label">Did you find the applicant honest and trustworthy?</div>
+                        <div class="form-label">Did you find the candidate honest and trustworthy?</div>
                         <div class="form-value">
                             <span class="yes-no-group">Yes <span class="checkbox"></span></span>
                             <span class="yes-no-group">No <span class="checkbox"></span></span>
@@ -874,7 +912,7 @@ export class ReferencesService {
                         </div>
                     </div>
                     <div class="form-row">
-                        <div class="form-label">Was the applicant's attendance/timekeeping acceptable?</div>
+                        <div class="form-label">Was the candidate's attendance/timekeeping acceptable?</div>
                         <div class="form-value">
                             <span class="yes-no-group">Yes <span class="checkbox"></span></span>
                             <span class="yes-no-group">No <span class="checkbox"></span></span>
@@ -941,23 +979,11 @@ export class ReferencesService {
                 <div class="office-use">
                     <div class="section-title">OFFICE USE ONLY</div>
                     <div class="form-row">
-                        <div class="form-label">Reference verified via email by Name:</div>
-                        <div class="form-value">&nbsp;</div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-label">Verbal Reference Taken By:</div>
-                        <div class="form-value">&nbsp;</div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-label">Only if it is not possible by email or by post</div>
+                        <div class="form-label">Reference verified by Name:</div>
                         <div class="form-value">&nbsp;</div>
                     </div>
                     <div class="form-row">
                         <div class="form-label">Date:</div>
-                        <div class="form-value">&nbsp;</div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-label">Reason Stated:</div>
                         <div class="form-value">&nbsp;</div>
                     </div>
                     <div class="form-row">
@@ -1211,7 +1237,7 @@ export class ReferencesService {
                 <table>
                     <thead>
                         <tr>
-                            <th>Criteria: Assign (✔ or X) to the applicant's performance</th>
+                            <th>Criteria: Fill in the circle that best matches the candidate's performance</th>
                             <th class="checkbox-cell">Excellent</th>
                             <th class="checkbox-cell">Good</th>
                             <th class="checkbox-cell">Average</th>
@@ -1476,7 +1502,7 @@ export class ReferencesService {
                 </div>
 
                 <div class="section-title">Please advise on the following aspects of the Candidate's Employment (where applicable) by ticking the relevant box to indicate the level in each category.</div>
-                <p><strong>Criteria: Assign (✔ or X) to the Candidate's performance</strong></p>
+                <p><strong>Criteria: Fill in the circle that best matches the candidate's performance</strong></p>
                 <table>
                     <thead>
                         <tr>
@@ -1500,7 +1526,7 @@ export class ReferencesService {
                     </tbody>
                 </table>
 
-                <p><strong>Criteria: Assign X to the Candidate's performance</strong></p>
+                <p><strong>Criteria: Fill in the circle that best matches the candidate's performance</strong></p>
                 <table>
                     <thead>
                         <tr>
@@ -1524,7 +1550,7 @@ export class ReferencesService {
 
                 <div class="form-section">
                     <div class="form-row">
-                        <div class="form-label">Did you find the applicant honest and trustworthy?</div>
+                        <div class="form-label">Did you find the candidate honest and trustworthy?</div>
                         <div class="form-value">${this.pdfYesNo(submissionData.honestTrustworthy)}</div>
                     </div>
                     <div class="form-row">
@@ -1532,7 +1558,7 @@ export class ReferencesService {
                         <div class="form-value">${this.pdfYesNo(submissionData.reliableTrustworthy)}</div>
                     </div>
                     <div class="form-row">
-                        <div class="form-label">Was the applicant's attendance/timekeeping acceptable?</div>
+                        <div class="form-label">Was the candidate's attendance/timekeeping acceptable?</div>
                         <div class="form-value">${this.pdfYesNo(submissionData.attendanceTimekeeping)}</div>
                     </div>
                     <div class="form-row">
@@ -1829,7 +1855,68 @@ export class ReferencesService {
             throw new BadRequestException('This reference has already been submitted.');
         }
 
-        return this.findByToken(token);
+        const saved = await this.findByToken(token);
+        // The row is already saved. Defer office alerts until after this
+        // method returns, so the referee's response is not delayed or failed
+        // by a notification write.
+        setImmediate(() => {
+            this.notifyReferenceSubmitted(saved).catch((err) => {
+                this.logger.warn(
+                    `Reference submitted notification failed (non-blocking): ${
+                        err instanceof Error ? err.message : String(err)
+                    }`,
+                );
+            });
+        });
+        return saved;
+    }
+
+    /**
+     * In-app alert for active Admin, HR and Manager users. Never throws.
+     * The candidate is not notified.
+     */
+    private async notifyReferenceSubmitted(reference: StaffReference): Promise<void> {
+        const staff = await this.staffRepository.findOne({
+            where: { id: reference.staffId },
+            relations: ['user'],
+        });
+        const candidateName = staff
+            ? `${staff.firstName || ''} ${staff.middleName || ''} ${staff.lastName || ''}`.replace(/\s+/g, ' ').trim() || 'the candidate'
+            : 'the candidate';
+        const candidateUserId = staff?.user?.id;
+        const refereeName = (reference.name || '').trim() || 'A referee';
+        const typeLabel = reference.referenceType === 'personal' ? 'Character' : 'Professional';
+        const title = 'Reference received';
+        const message = `${refereeName} has submitted a ${typeLabel} reference for ${candidateName}.`;
+        const metadata = {
+            kind: 'reference_submitted',
+            referenceId: reference.id,
+            userId: candidateUserId,
+            candidateName,
+            staffProfileId: reference.staffId,
+        };
+
+        const managers = await this.usersRepository.find({
+            where: [
+                { role: UserRole.ADMIN, isActive: true },
+                { role: UserRole.HR, isActive: true },
+                { role: UserRole.MANAGER, isActive: true },
+            ],
+            select: ['id'],
+        });
+
+        for (const mgr of managers) {
+            if (candidateUserId && mgr.id === candidateUserId) continue;
+            try {
+                await this.notificationsService.createForUser(mgr.id, title, message, metadata);
+            } catch (err) {
+                this.logger.error(
+                    `Failed to create reference notification for user ${mgr.id}: ${
+                        err instanceof Error ? err.message : String(err)
+                    }`,
+                );
+            }
+        }
     }
 
     async sendReferenceWithSecureLink(

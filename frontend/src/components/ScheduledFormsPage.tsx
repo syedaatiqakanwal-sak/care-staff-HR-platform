@@ -29,7 +29,7 @@ type ScheduledFormRecord = {
     staffProfileId: string | null;
     userId: string | null;
     dateOfReview: string;
-    status: 'upcoming' | 'due_today' | 'overdue';
+    status: 'upcoming' | 'due_today' | 'overdue' | 'completed';
     notes: string | null;
 };
 
@@ -242,19 +242,23 @@ const ScheduledFormsPage = () => {
                                             <Badge
                                                 size="sm"
                                                 color={
-                                                    row.status === 'due_today'
-                                                        ? 'orange'
-                                                        : row.status === 'overdue'
-                                                          ? 'red'
-                                                          : 'teal'
+                                                    row.status === 'completed'
+                                                        ? 'green'
+                                                        : row.status === 'due_today'
+                                                          ? 'orange'
+                                                          : row.status === 'overdue'
+                                                            ? 'red'
+                                                            : 'teal'
                                                 }
                                                 variant="light"
                                             >
-                                                {row.status === 'due_today'
-                                                    ? 'Due today'
-                                                    : row.status === 'overdue'
-                                                      ? 'Overdue'
-                                                      : 'Upcoming'}
+                                                {row.status === 'completed'
+                                                    ? 'Completed'
+                                                    : row.status === 'due_today'
+                                                      ? 'Due today'
+                                                      : row.status === 'overdue'
+                                                        ? 'Overdue'
+                                                        : 'Upcoming'}
                                             </Badge>
                                         </Table.Td>
                                     </Table.Tr>

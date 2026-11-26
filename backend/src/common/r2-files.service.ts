@@ -207,6 +207,25 @@ export class R2FilesService {
     return r2Key;
   }
 
+  /**
+   * Delete a stored object and throw if that delete fails.
+   * A missing local file is already gone, so it is not a failure.
+   * R2 DeleteObject is idempotent for a missing key and still throws on a real error.
+   */
+  async deleteStoredFileOrThrow(stored: string | null | undefined): Promise<void> {
+    if (!stored?.trim()) return;
+    if (isLegacyLocalFilePath(stored)) {
+      const abs = path.isAbsolute(stored)
+        ? stored
+        : path.join(process.cwd(), stored.replace(/^\.\//, ''));
+      if (fs.existsSync(abs)) {
+        fs.unlinkSync(abs);
+      }
+      return;
+    }
+    await this.deleteFile(stored);
+  }
+
   /** Best-effort delete of a stored reference (local legacy or R2 key). */
   async deleteStoredFile(stored: string | null | undefined): Promise<void> {
     if (!stored) return;

@@ -197,8 +197,8 @@ export class ReferencesController {
 
     @Delete(':id')
     @Roles(...MANAGEMENT_ROLES)
-    remove(@Param('id') id: string) {
-        return this.referencesService.remove(id);
+    remove(@Param('id') id: string, @Req() req: { user: { userId: string; role: string } }) {
+        return this.referencesService.remove(id, req.user);
     }
 
     @Get(':id')

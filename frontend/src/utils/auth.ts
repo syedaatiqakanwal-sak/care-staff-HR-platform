@@ -32,7 +32,11 @@ export const isAuthenticated = (): boolean => {
     }
 };
 
+/** Email from the login response. Not written to storage; a reload clears it. */
+let sessionEmail = '';
+
 export const logout = () => {
+    sessionEmail = '';
     localStorage.removeItem('token');
     localStorage.removeItem('role');
     localStorage.removeItem('readOnly');
@@ -41,15 +45,28 @@ export const logout = () => {
     sessionStorage.removeItem('dbs_notification_shown');
 };
 
+export function getSessionEmail(): string {
+    if (sessionEmail) return sessionEmail;
+    const token = localStorage.getItem('token');
+    if (!token) return '';
+    try {
+        const decoded = jwtDecode<DecodedToken>(token);
+        return typeof decoded.email === 'string' ? decoded.email : '';
+    } catch {
+        return '';
+    }
+}
+
 export const getToken = () => localStorage.getItem('token');
 
 export const setSessionFromLogin = (data: {
     access_token: string;
-    user: { id: string; role: string; name?: string; readOnly?: boolean };
+    user: { id: string; role: string; name?: string; readOnly?: boolean; email?: string };
 }) => {
     localStorage.setItem('token', data.access_token);
     localStorage.setItem('role', data.user.role);
     localStorage.setItem('readOnly', String(Boolean(data.user.readOnly)));
     if (data.user.name) localStorage.setItem('userName', data.user.name);
     localStorage.setItem('userId', data.user.id);
+    sessionEmail = typeof data.user.email === 'string' ? data.user.email : '';
 };

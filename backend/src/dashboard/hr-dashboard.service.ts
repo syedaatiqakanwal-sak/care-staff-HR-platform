@@ -178,18 +178,22 @@ export class HrDashboardService {
       this.safeCount(
         'trainingDue',
         `
-        SELECT COUNT(*)::int AS count
+        SELECT COUNT(DISTINCT u.id)::int AS count
         FROM users u
         INNER JOIN staff_profiles sp ON sp."userId" = u.id
         WHERE u.role = 'STAFF'
+          AND sp.start_date IS NOT NULL
           AND EXISTS (
             SELECT 1
-            FROM training_records tr
-            WHERE tr."userId" = u.id
-              AND tr.status = 'PENDING'
-              AND (
-                (tr."dueDate" IS NOT NULL AND tr."dueDate" <= CURRENT_DATE + INTERVAL '30 days')
-                OR (tr."dueDate" IS NULL AND tr."enrollmentDate" IS NOT NULL AND tr."enrollmentDate" < NOW() - INTERVAL '30 days')
+            FROM courses c
+            WHERE c.categories::text ILIKE '%mandatory%'
+              AND (sp.start_date + MAKE_INTERVAL(days => (c.month - 1) * 30)) <= CURRENT_DATE
+              AND NOT EXISTS (
+                SELECT 1
+                FROM training_records tr
+                WHERE tr."userId" = u.id
+                  AND LOWER(TRIM(tr."courseName")) = LOWER(TRIM(c.title))
+                  AND tr.status = 'COMPLETED'
               )
           )
         `,
@@ -345,11 +349,16 @@ export class HrDashboardService {
           AND sp."visaExpiryDate" <= CURRENT_DATE + ($1::int * INTERVAL '1 day')
           AND sp."visaExpiryDate" >= CURRENT_DATE) AS visa_expiring,
         EXISTS (
-          SELECT 1 FROM training_records tr
-          WHERE tr."userId" = u.id AND tr.status = 'PENDING'
-            AND (
-              (tr."dueDate" IS NOT NULL AND tr."dueDate" <= CURRENT_DATE + INTERVAL '30 days')
-              OR (tr."dueDate" IS NULL AND tr."enrollmentDate" < NOW() - INTERVAL '30 days')
+          SELECT 1
+          FROM courses c
+          WHERE c.categories::text ILIKE '%mandatory%'
+            AND (sp.start_date + MAKE_INTERVAL(days => (c.month - 1) * 30)) <= CURRENT_DATE
+            AND NOT EXISTS (
+              SELECT 1
+              FROM training_records tr
+              WHERE tr."userId" = u.id
+                AND LOWER(TRIM(tr."courseName")) = LOWER(TRIM(c.title))
+                AND tr.status = 'COMPLETED'
             )
         ) AS training_due,
         (NOT EXISTS (

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { canViewOtherStaffProfiles, isPayrollRole } from '../users/role.utils';
+import { canEditOtherStaffProfiles, canViewOtherStaffProfiles, isPayrollRole } from '../users/role.utils';
 import { isPayrollDocumentType } from '../payroll/payroll.constants';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/audit-action.enum';
@@ -131,7 +131,9 @@ export class DocumentsService {
       }),
       this.staffRepo.findOne({ where: { id: staffProfileId } }),
     ]);
-    return docs.map((d) => this.enrichDocument(d, profile));
+    return docs
+      .filter((d) => (d.filePath || '').trim().length > 0)
+      .map((d) => this.enrichDocument(d, profile));
   }
 
   async uploadDocument(
@@ -238,6 +240,41 @@ export class DocumentsService {
         summary: `Deleted document ${doc.documentType}: ${doc.fileName}`,
       });
     }
+  }
+
+  /**
+   * Remove an uploaded DBS declaration.
+   * The stored object is deleted first. The staff_documents row is removed
+   * only after that succeeds. The dbs_records row is not touched.
+   */
+  async clearDeclarationFile(
+    documentId: string,
+    requestUser: { userId: string; role: string },
+  ): Promise<void> {
+    if (!canEditOtherStaffProfiles(requestUser.role)) {
+      throw new ForbiddenException('Only management roles can upload or modify documents');
+    }
+    const doc = await this.documentsRepo.findOne({ where: { id: documentId } });
+    if (!doc) {
+      throw new NotFoundException('Document not found');
+    }
+    if (doc.documentType !== StaffDocumentType.DBS_DECLARATION) {
+      throw new BadRequestException('Only a DBS declaration file can be removed this way');
+    }
+    const originalName = doc.fileName;
+    const stored = (doc.filePath || '').trim();
+    if (stored) {
+      await this.r2.deleteStoredFileOrThrow(stored);
+    }
+    await this.documentsRepo.delete({ id: documentId });
+    await this.audit.log({
+      userId: requestUser.userId,
+      userRole: requestUser.role,
+      action: AuditAction.DELETE,
+      entityType: 'staff_document',
+      entityId: documentId,
+      summary: `Removed DBS declaration file ${originalName}`,
+    });
   }
 
   async getDocumentForDownload(

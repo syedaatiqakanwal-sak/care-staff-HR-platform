@@ -3,6 +3,7 @@ import { QueryFailedError, In } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { StaffProfile } from './staff-profile.entity';
+import { EmploymentStatus } from './employment-status.enum';
 import { UsersService } from '../users/users.service';
 
 import { AddressHistory } from './address-history.entity';
@@ -33,7 +34,7 @@ function escapeHtml(unsafe: string | null | undefined): string {
         .replace(/'/g, '&#039;');
 }
 
-export type StaffProfileResponse = StaffProfile & { inductionDate?: Date };
+export type StaffProfileResponse = Omit<StaffProfile, 'inductionDate'> & { inductionDate?: string | Date | null };
 
 @Injectable()
 export class StaffService {
@@ -118,27 +119,148 @@ export class StaffService {
 
     /**
      * Admin-only: Completely delete a user (staff member) and dependent data.
-     * Steps:
-     * - Delete training_records by userId (no FK cascade configured)
-     * - Delete certificates by userId (no FK cascade configured)
-     * - Delete the user (cascades will remove staff_profile, addresses, review_forms, references, notifications)
+     * Allowed only for an archived staff profile, or a STAFF user with no profile.
+     * The transaction rolls back entirely if any step fails.
      */
-    async deleteUserCompletely(userId: string): Promise<void> {
+    async deleteUserCompletely(userId: string, actorUserId: string): Promise<void> {
+        if (!actorUserId || userId === actorUserId) {
+            throw new ForbiddenException('You cannot delete your own account');
+        }
         await this.staffRepository.manager.transaction(async (tx) => {
-            // 1) Remove training records (no cascade on FK)
-            await tx.getRepository(TrainingRecord).delete({ userId });
-
-            // 2) Remove certificates (use direct SQL to avoid importing repository here)
-            await tx.query('DELETE FROM certificates WHERE "userId" = $1', [userId]);
-
-            // 3) Delete the user row (this triggers cascades on related entities that have ON DELETE CASCADE)
             const userRepo = tx.getRepository(User);
             const user = await userRepo.findOne({ where: { id: userId } });
             if (!user) {
                 throw new NotFoundException('User not found');
             }
+            const profile = await tx.getRepository(StaffProfile).findOne({
+                where: { user: { id: userId } },
+            });
+            if (profile) {
+                if (profile.employmentStatus !== EmploymentStatus.LEAVER) {
+                    throw new ForbiddenException('Only archived staff can be permanently deleted');
+                }
+            } else if (user.role !== UserRole.STAFF) {
+                throw new ForbiddenException('Only staff accounts without a profile can be deleted this way');
+            }
+
+            const note = `Originally recorded for user ${user.id} (${user.email}), detached when that account was permanently deleted.`;
+            // These three foreign keys are NOT NULL and ON DELETE RESTRICT.
+            // Keep the rows, record who they belonged to, and point them at the
+            // admin performing the delete so the user row can be removed.
+            await tx.query(
+                `UPDATE audit_logs
+                 SET "userId" = $1,
+                     summary = $2 || ' ' || COALESCE(summary, '')
+                 WHERE "userId" = $3`,
+                [actorUserId, note, userId],
+            );
+            await tx.query(
+                `UPDATE audit_trail
+                 SET "actorUserId" = $1,
+                     metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object(
+                       'detachedFromUserId', $2::text,
+                       'detachedFromEmail', $4::text
+                     )
+                 WHERE "actorUserId" = $3`,
+                [actorUserId, userId, userId, user.email],
+            );
+            await tx.query(
+                `UPDATE hr_case_notes
+                 SET "createdBy" = $1,
+                     body = body || E'\n\n' || $2
+                 WHERE "createdBy" = $3`,
+                [actorUserId, note, userId],
+            );
+
+            await tx.getRepository(TrainingRecord).delete({ userId });
+            await tx.query('DELETE FROM certificates WHERE "userId" = $1', [userId]);
+            await tx.query(
+                'DELETE FROM inhouse_training_records WHERE "staffId" = $1 OR "staffId" = $2',
+                [userId, profile?.id ?? userId],
+            );
+
             await userRepo.remove(user);
         });
+    }
+
+    async archiveStaff(userId: string, actorUserId: string): Promise<StaffProfile> {
+        if (!actorUserId || userId === actorUserId) {
+            throw new ForbiddenException('You cannot archive your own account');
+        }
+        return this.staffRepository.manager.transaction(async (tx) => {
+            const profile = await tx.getRepository(StaffProfile).findOne({
+                where: { user: { id: userId } },
+                relations: ['user'],
+            });
+            if (!profile?.user) {
+                throw new NotFoundException('Staff profile not found');
+            }
+            profile.employmentStatus = EmploymentStatus.LEAVER;
+            await tx.getRepository(StaffProfile).save(profile);
+            await tx.getRepository(User).update(profile.user.id, { isActive: false });
+            return profile;
+        });
+    }
+
+    async restoreStaff(userId: string): Promise<StaffProfile> {
+        return this.staffRepository.manager.transaction(async (tx) => {
+            const profile = await tx.getRepository(StaffProfile).findOne({
+                where: { user: { id: userId } },
+                relations: ['user'],
+            });
+            if (!profile?.user) {
+                throw new NotFoundException('Staff profile not found');
+            }
+            if (profile.employmentStatus !== EmploymentStatus.LEAVER) {
+                throw new ForbiddenException('Only archived staff can be restored');
+            }
+            profile.employmentStatus = EmploymentStatus.ACTIVE;
+            await tx.getRepository(StaffProfile).save(profile);
+            await tx.getRepository(User).update(profile.user.id, { isActive: true });
+            return profile;
+        });
+    }
+
+    async findArchived() {
+        const leavers = await this.staffRepository.find({
+            where: { employmentStatus: EmploymentStatus.LEAVER },
+            relations: ['user'],
+            order: { firstName: 'ASC' },
+        });
+        const withoutProfile = (await this.usersRepository.query(
+            `SELECT u.id, u.email, u."isActive"
+             FROM users u
+             LEFT JOIN staff_profiles sp ON sp."userId" = u.id
+             WHERE u.role = 'STAFF' AND sp.id IS NULL
+             ORDER BY u.email ASC`,
+        )) as Array<{ id: string; email: string; isActive: boolean }>;
+
+        return {
+            data: [
+                ...leavers.map((profile) => ({
+                    kind: 'archived' as const,
+                    id: profile.user?.id ?? '',
+                    firstName: profile.firstName,
+                    lastName: profile.lastName ?? '',
+                    middleName: profile.middleName,
+                    email: profile.user?.email ?? '',
+                    department: profile.department,
+                    ilccsNumber: profile.ilccsNumber,
+                    lcaNumber: profile.lcaNumber,
+                    employmentStatus: profile.employmentStatus,
+                    isActive: profile.user?.isActive !== false,
+                })),
+                ...withoutProfile.map((user) => ({
+                    kind: 'no_profile' as const,
+                    id: user.id,
+                    firstName: '',
+                    lastName: '',
+                    email: user.email,
+                    employmentStatus: null,
+                    isActive: user.isActive,
+                })),
+            ].filter((row) => row.id),
+        };
     }
 
     // --- GET METHODS ---
@@ -684,10 +806,10 @@ export class StaffService {
                 formType: dto.formType,
                 staffName: dto.staffName,
                 reviewDate: dto.dateOfReview,
-                notes: dto.documentationComments || undefined,
+                notes: this.reviewScheduleEmailNote(dto.documentationComments),
             };
             setImmediate(() => {
-                this.emailService.sendReviewScheduleEmail(toEmail, emailPayload).catch((err) => {
+                this.emailService.sendReviewScheduleEmail(toEmail, emailPayload, 'createReviewForm').catch((err) => {
                     this.logger.warn(
                         `Review schedule email failed (non-blocking) for staffId=${staffId}: ${
                             err instanceof Error ? err.message : String(err)
@@ -709,6 +831,32 @@ export class StaffService {
         });
 
         return saved;
+    }
+
+    /**
+     * Plain note for the schedule email. Employment-review JSON keeps only
+     * its documentation sentence. Grades and other stored JSON are not emailed.
+     */
+    private reviewScheduleEmailNote(raw?: string | null): string | undefined {
+        const value = (raw ?? '').trim();
+        if (!value) return undefined;
+        if (!value.startsWith('{') && !value.startsWith('[')) return value;
+        try {
+            const parsed = JSON.parse(value) as { kind?: string; documentation?: unknown };
+            if (
+                parsed &&
+                typeof parsed === 'object' &&
+                (parsed.kind === 'employment-review' || parsed.kind === 'third-month') &&
+                typeof parsed.documentation === 'string'
+            ) {
+                const note = parsed.documentation.trim();
+                if (!note || note.startsWith('{') || note.startsWith('[')) return undefined;
+                return note;
+            }
+        } catch {
+            return undefined;
+        }
+        return undefined;
     }
 
     private async notifyScheduleCreated(
@@ -756,6 +904,43 @@ export class StaffService {
         }
     }
 
+    /** Calendar day in Europe/London, the zone the review-schedule cron already uses. */
+    private londonDateString(offsetDays = 0): string {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Europe/London',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).formatToParts(new Date());
+        const read = (type: Intl.DateTimeFormatPartTypes) =>
+            Number(parts.find((part) => part.type === type)?.value);
+        const utc = new Date(Date.UTC(read('year'), read('month') - 1, read('day')));
+        utc.setUTCDate(utc.getUTCDate() + offsetDays);
+        const year = utc.getUTCFullYear();
+        const month = String(utc.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(utc.getUTCDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    private hasSignature(value?: string | null): boolean {
+        return typeof value === 'string' && value.trim().length > 0;
+    }
+
+    /**
+     * A schedule is done when the signatures that form requires are stored.
+     * Self review has one signature. Every other form copies two onto these columns.
+     */
+    private isScheduleCompleted(form: ReviewForm): boolean {
+        const staffSigned = this.hasSignature(form.careStaffSignature);
+        if (
+            form.formSubType === 'Appraisal Form 3 Self Review' ||
+            form.formSubType === 'Appraisal Form 4 Self Review'
+        ) {
+            return staffSigned;
+        }
+        return staffSigned && this.hasSignature(form.reviewerSignature);
+    }
+
     /**
      * Upcoming/recent scheduled reviews, appraisals and supervisions with counts.
      * Also ensures due-today in-app notifications exist (idempotent).
@@ -776,17 +961,14 @@ export class StaffService {
             staffProfileId: string | null;
             userId: string | null;
             dateOfReview: string;
-            status: 'upcoming' | 'due_today' | 'overdue';
+            status: 'upcoming' | 'due_today' | 'overdue' | 'completed';
             notes: string | null;
         }>;
     }> {
         await this.processDueScheduleNotifications();
 
-        const today = new Date();
-        const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-        const from = new Date(today);
-        from.setDate(from.getDate() - 14);
-        const fromStr = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+        const todayStr = this.londonDateString(0);
+        const fromStr = this.londonDateString(-14);
 
         const forms = await this.reviewFormRepository
             .createQueryBuilder('rf')
@@ -801,8 +983,9 @@ export class StaffService {
 
         const records = forms.map((rf) => {
             const date = String(rf.dateOfReview).slice(0, 10);
-            let status: 'upcoming' | 'due_today' | 'overdue' = 'upcoming';
-            if (date === todayStr) status = 'due_today';
+            let status: 'upcoming' | 'due_today' | 'overdue' | 'completed' = 'upcoming';
+            if (this.isScheduleCompleted(rf)) status = 'completed';
+            else if (date === todayStr) status = 'due_today';
             else if (date < todayStr) status = 'overdue';
             const staffName =
                 rf.staffName ||
@@ -821,14 +1004,14 @@ export class StaffService {
             };
         });
 
-        const upcomingOrToday = records.filter((r) => r.status !== 'overdue');
+        const openRows = records.filter((r) => r.status === 'upcoming' || r.status === 'due_today');
         return {
             counts: {
-                reviews: upcomingOrToday.filter((r) => r.formType === 'review').length,
-                appraisals: upcomingOrToday.filter((r) => r.formType === 'appraisal').length,
-                supervisions: upcomingOrToday.filter((r) => r.formType === 'supervision').length,
+                reviews: openRows.filter((r) => r.formType === 'review').length,
+                appraisals: openRows.filter((r) => r.formType === 'appraisal').length,
+                supervisions: openRows.filter((r) => r.formType === 'supervision').length,
                 dueToday: records.filter((r) => r.status === 'due_today').length,
-                totalUpcoming: upcomingOrToday.length,
+                totalUpcoming: openRows.length,
             },
             records,
         };
@@ -836,8 +1019,7 @@ export class StaffService {
 
     /** Create in-app notifications for schedules due today (deduped per form+day). */
     async processDueScheduleNotifications(): Promise<{ notified: number }> {
-        const today = new Date();
-        const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        const todayStr = this.londonDateString(0);
 
         const dueForms = await this.reviewFormRepository
             .createQueryBuilder('rf')

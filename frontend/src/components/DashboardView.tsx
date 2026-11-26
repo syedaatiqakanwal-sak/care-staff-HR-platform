@@ -96,7 +96,35 @@ const QUICK_ACTIONS = [
 type StaffOption = {
     value: string;
     label: string;
+    startDate: string | null;
 };
+
+/** Months after the start date. Taken from the subtype name, not from a stored rule. */
+const SCHEDULE_INTERVAL_MONTHS: Record<string, number> = {
+    '2nd Month': 2,
+    '3rd Month': 3,
+    '4th Month': 4,
+    '6 Month': 6,
+    '8 Month': 8,
+    '9 Month': 9,
+    '10 Month': 10,
+    '1st Year Appraisal': 12,
+    'Second Year Appraisal': 24,
+    '1st Year 6th Month': 6,
+    '2nd Year 6th Month': 18,
+};
+
+function addMonthsToDate(isoDate: string, months: number): string {
+    const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return '';
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const firstOfTarget = new Date(Date.UTC(year, month - 1 + months, 1));
+    const lastDay = new Date(Date.UTC(firstOfTarget.getUTCFullYear(), firstOfTarget.getUTCMonth() + 1, 0)).getUTCDate();
+    const result = new Date(Date.UTC(firstOfTarget.getUTCFullYear(), firstOfTarget.getUTCMonth(), Math.min(day, lastDay)));
+    return result.toISOString().slice(0, 10);
+}
 
 type RawStaffProfile = {
     user?: { id?: string };
@@ -104,6 +132,7 @@ type RawStaffProfile = {
     lastName?: string;
     ilccsNumber?: string;
     lcaNumber?: string;
+    startDate?: string | null;
 };
 
 export const DashboardView = () => {
@@ -175,7 +204,8 @@ export const DashboardView = () => {
                     if (!userId) return null;
                     const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ').trim() || p.firstName || 'Staff';
                     const lcacs = p.lcaNumber || p.ilccsNumber || 'N/A';
-                    return { value: userId, label: `${fullName} (${lcacs})` };
+                    const startMatch = p.startDate ? String(p.startDate).match(/^(\d{4}-\d{2}-\d{2})/) : null;
+                    return { value: userId, label: `${fullName} (${lcacs})`, startDate: startMatch ? startMatch[1] : null };
                 })
                 .filter(Boolean) as StaffOption[];
             setStaffOptions(options);
@@ -231,6 +261,13 @@ export const DashboardView = () => {
             setComplianceModalOpen(true);
             return;
         }
+    };
+
+    const suggestScheduleDate = (staffId: string | null, subType: string) => {
+        const months = SCHEDULE_INTERVAL_MONTHS[subType];
+        const startDate = staffOptions.find((option) => option.value === staffId)?.startDate;
+        if (!months || !startDate) return;
+        setScheduleDate(addMonthsToDate(startDate, months));
     };
 
     const submitSchedule = async () => {
@@ -381,7 +418,13 @@ export const DashboardView = () => {
                             <UnstyledButton
                                 key={tile.key}
                                 className="metric-tile"
-                                onClick={() => navigate(`/dashboard/staff?filter=${tile.filter}`)}
+                                onClick={() =>
+                                    navigate(
+                                        tile.key === 'training'
+                                            ? '/dashboard/training-overview'
+                                            : `/dashboard/staff?filter=${tile.filter}`,
+                                    )
+                                }
                                 style={{ width: '100%', height: '100%', minHeight: 0 }}
                             >
                                 <Paper
@@ -590,7 +633,10 @@ export const DashboardView = () => {
                         placeholder="Select staff"
                         data={staffOptions}
                         value={scheduleStaffId}
-                        onChange={setScheduleStaffId}
+                        onChange={(value) => {
+                            setScheduleStaffId(value);
+                            suggestScheduleDate(value, scheduleSubType);
+                        }}
                         searchable
                         disabled={staffLoading}
                     />
@@ -603,7 +649,11 @@ export const DashboardView = () => {
                     <Select
                         label="Type"
                         value={scheduleSubType}
-                        onChange={(v) => setScheduleSubType(v || '')}
+                        onChange={(v) => {
+                            const next = v || '';
+                            setScheduleSubType(next);
+                            suggestScheduleDate(scheduleStaffId, next);
+                        }}
                         data={
                             scheduleType === 'review'
                                 ? [

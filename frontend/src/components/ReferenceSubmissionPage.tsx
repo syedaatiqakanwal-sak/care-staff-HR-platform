@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import './reference-ratings.css';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     Container,
@@ -318,7 +319,7 @@ export const ReferenceSubmissionPage = () => {
 
     return (
             <Container size="lg" py={{ base: 'md', sm: 'xl' }} px={{ base: 'sm', sm: 'lg' }}>
-            <Paper p="xl" radius="lg" withBorder>
+            <Paper className="ref-form" p="xl" radius="lg" withBorder>
                 {/* Header */}
                 <Box
                     p={{ base: 'md', sm: 'xl' }}
@@ -476,13 +477,13 @@ export const ReferenceSubmissionPage = () => {
                     )}
 
                     {/* Criteria Ratings Table */}
-                    <Paper p="md" withBorder>
+                    <Paper className="ref-ratings" p="md" withBorder>
                         <Title order={4} mb="md">
                             {isPersonal
                                 ? "Please advise on the following aspects of the Candidate's character (where applicable) by ticking the relevant box to indicate the level in each category, and add any comments you feel are appropriate."
                                 : "Please advise on the following aspects of the Candidate's Employment (where applicable) by ticking the relevant box to indicate the level in each category - please add any comments you feel appropriate."}
                         </Title>
-                        <Text size="sm" mb="sm">{isPersonal ? "Criteria: Assign (✔ or X) to the applicant's performance" : "Criteria: Assign (✔ or X) to the Candidate's performance"}</Text>
+                        <Text size="sm" mb="sm">Criteria: Fill in the circle that best matches the candidate's performance</Text>
                         <CriteriaRatings
                             criteria={isPersonal ? criteriaList : professionalCriteriaA}
                             ratings={formData.criteriaRatings}
@@ -494,7 +495,7 @@ export const ReferenceSubmissionPage = () => {
                         />
                         {!isPersonal && (
                             <>
-                                <Text size="sm" mt="md" mb="sm">Criteria: Assign X to the Candidate's performance</Text>
+                                <Text size="sm" mt="md" mb="sm">Criteria: Fill in the circle that best matches the candidate's performance</Text>
                                 <CriteriaRatings
                                     criteria={professionalCriteriaB}
                                     ratings={formData.criteriaRatings}
@@ -522,7 +523,7 @@ export const ReferenceSubmissionPage = () => {
                         <Paper p="md" withBorder>
                             <Stack gap="md">
                                 <Box>
-                                    <Text fw={600} mb="xs">Did you find the applicant honest and trustworthy?</Text>
+                                    <Text fw={600} mb="xs">Did you find the candidate honest and trustworthy?</Text>
                                     <Group gap="sm" wrap="wrap">
                                         <Radio
                                             label="Yes"
@@ -557,7 +558,7 @@ export const ReferenceSubmissionPage = () => {
                                 </Box>
 
                                 <Box>
-                                    <Text fw={600} mb="xs">Was the applicant's attendance/timekeeping acceptable?</Text>
+                                    <Text fw={600} mb="xs">Was the candidate's attendance/timekeeping acceptable?</Text>
                                     <Group gap="sm" wrap="wrap">
                                         <Radio
                                             label="Yes"
@@ -683,12 +684,8 @@ export const ReferenceSubmissionPage = () => {
                         <Title order={5} mb="sm">Office use only</Title>
                         <Text size="sm" c="dimmed" mb="sm">This section is completed by Lets Care All after the reference is returned.</Text>
                         <Stack gap="sm">
-                            <TextInput label="Reference verified via email by Name" disabled />
-                            {!isPersonal && (
-                                <TextInput label="Verbal Reference Taken By (only if it is not possible by email or by post)" disabled />
-                            )}
+                            <TextInput label="Reference verified by Name" disabled />
                             <TextInput label="Date" type="date" disabled />
-                            {!isPersonal && <TextInput label="Reason Stated" disabled />}
                             <Textarea label="Additional Note" minRows={3} disabled />
                         </Stack>
                     </Paper>

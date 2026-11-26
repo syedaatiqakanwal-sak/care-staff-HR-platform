@@ -230,6 +230,13 @@ export class DocumentsController {
     return { success: true, withinDays, items };
   }
 
+  @Delete(':id/file')
+  @Roles(...MANAGEMENT_ROLES)
+  async clearDeclarationFile(@Param('id') id: string, @Request() req) {
+    await this.documentsService.clearDeclarationFile(id, req.user);
+    return { success: true };
+  }
+
   @Delete(':id')
   @Roles(...MANAGEMENT_ROLES, ...PAYROLL_ROLES)
   async remove(@Param('id') id: string, @Request() req) {

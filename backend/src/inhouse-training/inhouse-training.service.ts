@@ -1,9 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { InHouseTrainingTemplate } from './inhouse-training-template.entity';
 import { InHouseTrainingRecord } from './inhouse-training-record.entity';
 import { UpdateInHouseTrainingDto } from './dto/update-inhouse-training.dto';
+
+/** Day 1 and the three refresher blocks. Each is eight separate records. */
+const CERTIFICATE_SORT_ORDERS = [
+    [10, 11, 12, 13, 14, 15, 16, 17],
+    [130, 131, 132, 133, 134, 135, 136, 137],
+    [150, 151, 152, 153, 154, 155, 156, 157],
+    [170, 171, 172, 173, 174, 175, 176, 177],
+];
 
 @Injectable()
 export class InHouseTrainingService {
@@ -12,6 +20,7 @@ export class InHouseTrainingService {
         private readonly templateRepo: Repository<InHouseTrainingTemplate>,
         @InjectRepository(InHouseTrainingRecord)
         private readonly recordRepo: Repository<InHouseTrainingRecord>,
+        private readonly dataSource: DataSource,
     ) {}
 
     async findForStaff(staffId: string): Promise<InHouseTrainingRecord[]> {
@@ -130,5 +139,117 @@ export class InHouseTrainingService {
             throw new NotFoundException('In-house training record not found');
         }
         return record;
+    }
+
+    /**
+     * Writes the shared date and status onto all 8 certificate rows.
+     * Uses the caller's transaction, so a caller can roll the write back.
+     */
+    async applyCertificateGroupUpdate(
+        manager: EntityManager,
+        staffId: string,
+        recordIds: string[],
+        dto: UpdateInHouseTrainingDto,
+    ): Promise<InHouseTrainingRecord[]> {
+        const records = await this.requireCertificateGroup(manager, staffId, recordIds);
+        for (const record of records) {
+            if (dto.enrollmentDate !== undefined) {
+                record.enrollmentDate = this.formatDateOnly(dto.enrollmentDate);
+            }
+            if (dto.completionDate !== undefined) {
+                record.completionDate = this.formatDateOnly(dto.completionDate);
+            }
+            if (dto.status !== undefined) {
+                record.status = dto.status || null;
+            }
+        }
+        return manager.getRepository(InHouseTrainingRecord).save(records);
+    }
+
+    async updateCertificateGroup(
+        staffId: string,
+        recordIds: string[],
+        dto: UpdateInHouseTrainingDto,
+    ): Promise<InHouseTrainingRecord[]> {
+        const saved = await this.dataSource.transaction((manager) =>
+            this.applyCertificateGroupUpdate(manager, staffId, recordIds, dto),
+        );
+        return saved.map((record) => this.serializeRecord(record));
+    }
+
+    /** Points all 8 rows at one already-stored document. Does not change dates. */
+    async attachCertificateDocument(
+        staffId: string,
+        recordIds: string[],
+        documentName: string,
+        documentPath: string,
+    ): Promise<{ records: InHouseTrainingRecord[]; previousPaths: string[] }> {
+        const previousPaths: string[] = [];
+        const saved = await this.dataSource.transaction(async (manager) => {
+            const records = await this.requireCertificateGroup(manager, staffId, recordIds);
+            for (const record of records) {
+                if (record.documentPath && record.documentPath !== documentPath) {
+                    previousPaths.push(record.documentPath);
+                }
+                record.documentName = documentName;
+                record.documentPath = documentPath;
+            }
+            return manager.getRepository(InHouseTrainingRecord).save(records);
+        });
+        return {
+            records: saved.map((record) => this.serializeRecord(record)),
+            previousPaths: [...new Set(previousPaths)],
+        };
+    }
+
+    /** Clears the document columns on all 8 rows. Does not delete the stored object. */
+    async clearCertificateDocument(
+        staffId: string,
+        recordIds: string[],
+    ): Promise<{ records: InHouseTrainingRecord[]; removedPaths: string[] }> {
+        const removedPaths: string[] = [];
+        const saved = await this.dataSource.transaction(async (manager) => {
+            const records = await this.requireCertificateGroup(manager, staffId, recordIds);
+            for (const record of records) {
+                if (record.documentPath) removedPaths.push(record.documentPath);
+                record.documentName = null;
+                record.documentPath = null;
+            }
+            return manager.getRepository(InHouseTrainingRecord).save(records);
+        });
+        return {
+            records: saved.map((record) => this.serializeRecord(record)),
+            removedPaths: [...new Set(removedPaths)],
+        };
+    }
+
+    async countDocumentPath(documentPath: string): Promise<number> {
+        return this.recordRepo.count({ where: { documentPath } });
+    }
+
+    private async requireCertificateGroup(
+        manager: EntityManager,
+        staffId: string,
+        recordIds: string[],
+    ): Promise<InHouseTrainingRecord[]> {
+        const unique = [...new Set(recordIds)];
+        if (unique.length !== 8) {
+            throw new BadRequestException('A certificate group must contain 8 records');
+        }
+        const records = await manager.getRepository(InHouseTrainingRecord).find({
+            where: { staffId, id: In(unique) },
+        });
+        if (records.length !== 8) {
+            throw new BadRequestException('Certificate group records were not found for this staff member');
+        }
+        const key = records
+            .map((record) => record.sortOrder)
+            .sort((a, b) => a - b)
+            .join(',');
+        const allowed = CERTIFICATE_SORT_ORDERS.some((orders) => orders.join(',') === key);
+        if (!allowed) {
+            throw new BadRequestException('These records are not a Rapid Induction certificate group');
+        }
+        return records;
     }
 }

@@ -484,11 +484,7 @@ export function ReferenceSubmissionView({
                 : "Please advise on the following aspects of the Candidate's Employment (where applicable) by ticking the relevant box to indicate the level in each category - please add any comments you feel appropriate."}
             </Text>
             <CriteriaGrid
-              title={
-                isPersonal
-                  ? "Criteria: Assign (✔ or X) to the applicant's performance"
-                  : "Criteria: Assign (✔ or X) to the Candidate's performance"
-              }
+              title="Criteria: Fill in the circle that best matches the candidate's performance"
               criteria={isPersonal ? PERSONAL_CRITERIA : PROFESSIONAL_CRITERIA_A}
               ratings={ratings}
               options={isPersonal ? PERSONAL_RATINGS : PROFESSIONAL_RATINGS_A}
@@ -497,7 +493,7 @@ export function ReferenceSubmissionView({
             {!isPersonal && (
               <Box mt="md">
                 <CriteriaGrid
-                  title="Criteria: Assign X to the Candidate's performance"
+                  title="Criteria: Fill in the circle that best matches the candidate's performance"
                   criteria={PROFESSIONAL_CRITERIA_B}
                   ratings={ratings}
                   options={PROFESSIONAL_RATINGS_B}
@@ -529,7 +525,7 @@ export function ReferenceSubmissionView({
             <Section>
               <Stack gap="lg">
                 <YesNoAnswer
-                  label="Did you find the applicant honest and trustworthy?"
+                  label="Did you find the candidate honest and trustworthy?"
                   value={data.honestTrustworthy}
                   color={theme.accent}
                 />
@@ -539,7 +535,7 @@ export function ReferenceSubmissionView({
                   color={theme.accent}
                 />
                 <YesNoAnswer
-                  label="Was the applicant's attendance/timekeeping acceptable?"
+                  label="Was the candidate's attendance/timekeeping acceptable?"
                   value={data.attendanceTimekeeping}
                   color={theme.accent}
                 />

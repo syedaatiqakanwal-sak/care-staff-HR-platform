@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy } from 'react'
+import { StrictMode, Suspense, lazy, createContext, useContext, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider, AppShell, Group, Drawer, Burger, Box, Center, Loader } from '@mantine/core'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
@@ -42,6 +42,8 @@ const HrAnalyticsPage = lazy(() => import('./components/HrAnalyticsPage').then((
 const DbsAnalyticsPage = lazy(() => import('./components/DbsAnalyticsPage'))
 const RtwAnalyticsPage = lazy(() => import('./components/RtwAnalyticsPage'))
 const ScheduledFormsPage = lazy(() => import('./components/ScheduledFormsPage'))
+const TrainingOverviewPage = lazy(() => import('./pages/TrainingOverviewPage').then((m) => ({ default: m.TrainingOverviewPage })))
+const TrainingOverviewDetailPage = lazy(() => import('./pages/TrainingOverviewDetailPage').then((m) => ({ default: m.TrainingOverviewDetailPage })))
 
 const PageLoadingFallback = () => (
     <Center h="60vh">
@@ -378,7 +380,15 @@ const GlobalStyles = () => (
   </style>
 );
 
+const StaffSearchContext = createContext<{
+  searchQuery: string;
+  setSearchQuery: (value: string) => void;
+}>({ searchQuery: '', setSearchQuery: () => {} });
+
 function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.ReactNode, searchQuery?: string, onSearch?: (val: string) => void }) {
+  const staffSearch = useContext(StaffSearchContext);
+  const query = searchQuery ?? staffSearch.searchQuery;
+  const handleSearch = onSearch ?? staffSearch.setSearchQuery;
   const { collapsed, toggle } = useSidebar();
   const [mobileOpened, setMobileOpened] = useState(false);
 
@@ -448,7 +458,7 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
               style={{ flexShrink: 0 }}
             />
             <Box style={{ flex: 1, width: '100%' }}>
-              <TopHeader searchQuery={searchQuery} onSearch={onSearch} />
+              <TopHeader searchQuery={query} onSearch={handleSearch} />
             </Box>
           </Group>
         </AppShell.Header>
@@ -567,6 +577,23 @@ function PageTitleUpdater() {
   return null;
 }
 
+function SearchQueryReset() {
+  const { pathname } = useLocation();
+  const { setSearchQuery } = useContext(StaffSearchContext);
+  const previousPath = useRef(pathname);
+
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    // The directory is the page that uses this query. Clearing on the
+    // navigation a real search just triggered would drop it before that
+    // page can read it. Every other route change starts from empty.
+    if (pathname !== '/dashboard/staff') setSearchQuery('');
+  }, [pathname, setSearchQuery]);
+
+  return null;
+}
+
 function App() {
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -582,7 +609,9 @@ function App() {
       <GlobalStyles />
       <Notifications position="top-right" zIndex={2000} />
       <BrowserRouter>
+        <StaffSearchContext.Provider value={{ searchQuery, setSearchQuery }}>
         <PageTitleUpdater />
+        <SearchQueryReset />
         <ErrorBoundary>
         <Suspense fallback={<PageLoadingFallback />}>
         <Routes>
@@ -615,6 +644,22 @@ function App() {
               <AdminRoute>
                 <AppLayout searchQuery={searchQuery} onSearch={setSearchQuery}>
                   <StaffProfilePage />
+                </AppLayout>
+              </AdminRoute>
+            } />
+
+            <Route path="/dashboard/training-overview" element={
+              <AdminRoute>
+                <AppLayout searchQuery={searchQuery} onSearch={setSearchQuery}>
+                  <TrainingOverviewPage />
+                </AppLayout>
+              </AdminRoute>
+            } />
+
+            <Route path="/dashboard/training-overview/:userId" element={
+              <AdminRoute>
+                <AppLayout searchQuery={searchQuery} onSearch={setSearchQuery}>
+                  <TrainingOverviewDetailPage />
                 </AppLayout>
               </AdminRoute>
             } />
@@ -744,6 +789,7 @@ function App() {
         </Routes>
         </Suspense>
         </ErrorBoundary>
+        </StaffSearchContext.Provider>
       </BrowserRouter>
     </MantineProvider>
   )

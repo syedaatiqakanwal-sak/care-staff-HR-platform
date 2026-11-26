@@ -40,6 +40,13 @@ export class UsersService {
         return this.usersRepository.findOne({ where: { id } });
     }
 
+    async findByIdWithPassword(id: string): Promise<User | null> {
+        return this.usersRepository.findOne({
+            where: { id },
+            select: ['id', 'email', 'password'],
+        });
+    }
+
     async findById(id: string): Promise<User | null> {
         return this.usersRepository.findOne({
             where: { id },

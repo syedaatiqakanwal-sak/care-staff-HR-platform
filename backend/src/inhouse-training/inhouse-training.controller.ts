@@ -3,6 +3,7 @@ import {
     Get,
     Post,
     Patch,
+    Delete,
     Param,
     Body,
     Res,
@@ -11,6 +12,7 @@ import {
     UploadedFile,
     BadRequestException,
     NotFoundException,
+    Logger,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -22,7 +24,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../users/user.entity';
 import { InHouseTrainingService } from './inhouse-training.service';
-import { UpdateInHouseTrainingDto } from './dto/update-inhouse-training.dto';
+import { UpdateInHouseCertificateGroupDto, UpdateInHouseTrainingDto } from './dto/update-inhouse-training.dto';
 import {
     isLegacyInhouseDocumentPath,
     R2FilesService,
@@ -49,6 +51,8 @@ const ALLOWED_MIME = [
 @Controller('staff')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 export class InHouseTrainingController {
+    private readonly logger = new Logger(InHouseTrainingController.name);
+
     constructor(
         private readonly service: InHouseTrainingService,
         private readonly r2: R2FilesService,
@@ -68,6 +72,107 @@ export class InHouseTrainingController {
     async init(@Param('id') staffId: string) {
         const records = await this.service.initForStaff(staffId);
         return { success: true, records };
+    }
+
+    @Patch(':id/inhouse-training/certificate-group')
+    @Roles(UserRole.ADMIN, UserRole.HR)
+    async updateCertificateGroup(
+        @Param('id') staffId: string,
+        @Body() dto: UpdateInHouseCertificateGroupDto,
+    ) {
+        const { recordIds, ...fields } = dto;
+        const records = await this.service.updateCertificateGroup(staffId, recordIds, fields);
+        return { success: true, records };
+    }
+
+    @Post(':id/inhouse-training/certificate-group/upload')
+    @Roles(UserRole.ADMIN, UserRole.HR)
+    @UseInterceptors(
+        FileInterceptor('file', {
+            storage: diskStorage({
+                destination: (_req, _file, cb) => cb(null, ensureInHouseDir()),
+                filename: (_req, file, cb) =>
+                    cb(null, `${Date.now()}_${file.originalname.replace(/\s+/g, '_')}`),
+            }),
+            limits: { fileSize: 10 * 1024 * 1024 },
+            fileFilter: (_req, file, cb) => {
+                if (ALLOWED_MIME.includes(file.mimetype)) {
+                    cb(null, true);
+                } else {
+                    cb(new BadRequestException('Unsupported file type. Allowed: PDF, DOC, DOCX, images.'), false);
+                }
+            },
+        }),
+    )
+    async uploadCertificateGroup(
+        @Param('id') staffId: string,
+        @UploadedFile() file: {
+            filename: string;
+            originalname: string;
+            path?: string;
+            mimetype?: string;
+        },
+        @Body() body: { recordIds?: string },
+    ) {
+        if (!file) throw new BadRequestException('No file uploaded');
+        let recordIds: string[] = [];
+        try {
+            const parsed = JSON.parse(body?.recordIds || '');
+            if (!Array.isArray(parsed)) throw new Error('not an array');
+            recordIds = parsed.map((id) => String(id));
+        } catch {
+            throw new BadRequestException('recordIds must be a JSON array of 8 ids');
+        }
+        const localAbs = file.path || path.join(ensureInHouseDir(), file.filename);
+        const safeName = sanitizeUploadFilename(file.originalname);
+        const r2Key = `inhouse-documents/${staffId}/${Date.now()}_${safeName}`;
+        await this.r2.promoteLocalFileToR2(
+            localAbs,
+            r2Key,
+            file.mimetype || 'application/octet-stream',
+        );
+        try {
+            const { records, previousPaths } = await this.service.attachCertificateDocument(
+                staffId,
+                recordIds,
+                file.originalname,
+                r2Key,
+            );
+            await this.deleteUnreferencedDocuments(previousPaths);
+            return { success: true, records };
+        } catch (err) {
+            await this.r2.deleteStoredFile(r2Key);
+            throw err;
+        }
+    }
+
+    @Delete(':id/inhouse-training/certificate-group/document')
+    @Roles(UserRole.ADMIN, UserRole.HR)
+    async clearCertificateDocument(
+        @Param('id') staffId: string,
+        @Body() dto: UpdateInHouseCertificateGroupDto,
+    ) {
+        const { records, removedPaths } = await this.service.clearCertificateDocument(
+            staffId,
+            dto.recordIds,
+        );
+        await this.deleteUnreferencedDocuments(removedPaths);
+        return { success: true, records };
+    }
+
+    /** Deletes a stored object only after no row still points at it. One object, one delete. */
+    private async deleteUnreferencedDocuments(paths: string[]) {
+        for (const stored of paths) {
+            const still = await this.service.countDocumentPath(stored);
+            if (still > 0) continue;
+            try {
+                await this.r2.deleteStoredFileOrThrow(stored);
+            } catch {
+                this.logger.warn(
+                    `Certificate document reference was cleared but the stored file could not be deleted: ${stored}`,
+                );
+            }
+        }
     }
 
     @Patch(':id/inhouse-training/:recordId')

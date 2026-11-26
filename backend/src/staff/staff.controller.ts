@@ -109,6 +109,12 @@ export class StaffController {
         return { lcaNumber: await this.staffService.peekNextLcaNumber() };
     }
 
+    @Get('archived')
+    @Roles(...DASHBOARD_ROLES)
+    findArchived() {
+        return this.staffService.findArchived();
+    }
+
     @Get(':id')
     @Roles(...DASHBOARD_ROLES, UserRole.STAFF)
     async getProfileById(@Param('id') id: string, @Request() req) {
@@ -285,19 +291,51 @@ export class StaffController {
         return this.staffService.deleteReviewForm(formId);
     }
 
-    // --- Admin: Delete Staff/User ---
+    // --- Admin: Archive, restore, or permanently delete a staff user ---
+    @Post(':id/archive')
+    @Roles(UserRole.ADMIN)
+    async archiveStaff(@Param('id') id: string, @Request() req) {
+        const profile = await this.staffService.archiveStaff(id, req.user.userId);
+        await this.audit.log({
+            userId: req.user.userId,
+            userRole: req.user.role,
+            action: AuditAction.UPDATE,
+            entityType: 'user',
+            entityId: id,
+            summary: `Archived staff user ${id}`,
+            ipAddress: clientIpFromRequest(req),
+        });
+        return { success: true, id: profile.user?.id ?? id, employmentStatus: profile.employmentStatus };
+    }
+
+    @Post(':id/restore')
+    @Roles(UserRole.ADMIN)
+    async restoreStaff(@Param('id') id: string, @Request() req) {
+        const profile = await this.staffService.restoreStaff(id);
+        await this.audit.log({
+            userId: req.user.userId,
+            userRole: req.user.role,
+            action: AuditAction.UPDATE,
+            entityType: 'user',
+            entityId: id,
+            summary: `Restored staff user ${id}`,
+            ipAddress: clientIpFromRequest(req),
+        });
+        return { success: true, id: profile.user?.id ?? id, employmentStatus: profile.employmentStatus };
+    }
+
     @Delete(':id')
     @Roles(UserRole.ADMIN)
     @HttpCode(204)
     async deleteStaffUser(@Param('id') id: string, @Request() req) {
-        await this.staffService.deleteUserCompletely(id);
+        await this.staffService.deleteUserCompletely(id, req.user.userId);
         await this.audit.log({
             userId: req.user.userId,
             userRole: req.user.role,
             action: AuditAction.DELETE,
             entityType: 'user',
             entityId: id,
-            summary: `Deleted staff user ${id} and dependent records`,
+            summary: `Permanently deleted staff user ${id} and dependent records`,
             ipAddress: clientIpFromRequest(req),
         });
         return;

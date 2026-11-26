@@ -2,7 +2,8 @@ import { Group, ActionIcon, Indicator, Avatar, Box, Text, Divider, TextInput, Me
 import { Bell, Search, Settings, User, LogOut, ShieldCheck, Mail } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, type MouseEvent } from 'react';
+import { notifications as notify } from '@mantine/notifications';
 import api from '../utils/api';
 
 export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onSearch?: (val: string) => void }) => {
@@ -10,24 +11,69 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
     const location = useLocation();
     const [notifications, setNotifications] = useState<any[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
+    // null until the first successful fetch has seeded the ids already on screen.
+    const seenIdsRef = useRef<Set<string> | null>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+
+    const openNotification = (metadata?: any) => {
+        if (metadata?.certificateId) {
+            navigate('/dashboard');
+        } else if (metadata?.userId && (metadata?.kind === 'address_history_gap' || metadata?.kind === 'dbs_declaration_due')) {
+            navigate(`/dashboard/staff/${metadata.userId}`);
+        } else if (metadata?.userId && metadata?.kind === 'reference_submitted') {
+            navigate(`/dashboard/staff/${metadata.userId}`);
+        } else if (metadata?.kind === 'schedule_due' || metadata?.kind === 'schedule_created') {
+            navigate('/dashboard/schedules');
+        }
+    };
 
     const fetchNotifications = async () => {
         try {
             const token = localStorage.getItem('token');
             if (!token) return;
             const res = await api.get('/api/v1/notifications');
-            const fetched = res.data;
+            const fetched = Array.isArray(res.data) ? res.data : [];
             setNotifications(fetched);
             setUnreadCount(fetched.filter((n: any) => !n.isRead).length);
+
+            const ids = fetched.map((n: any) => String(n.id));
+            if (seenIdsRef.current === null) {
+                seenIdsRef.current = new Set(ids);
+                return;
+            }
+            const seen = seenIdsRef.current;
+            const fresh = fetched.filter((n: any) => n?.id != null && !seen.has(String(n.id)));
+            for (const id of ids) seen.add(id);
+            if (fresh.length === 0) return;
+            if (fresh.length > 3) {
+                notify.show({
+                    title: 'New notifications',
+                    message: `${fresh.length} new notifications`,
+                    color: '#267FBA',
+                    autoClose: 8000,
+                });
+                return;
+            }
+            for (const item of fresh) {
+                notify.show({
+                    title: item.title,
+                    message: item.message ?? '',
+                    color: '#267FBA',
+                    autoClose: 8000,
+                    onClick: (event: MouseEvent<HTMLDivElement>) => {
+                        if ((event.target as HTMLElement).closest('button')) return;
+                        openNotification(item.metadata);
+                    },
+                });
+            }
         } catch (error) {
             console.error('Failed to fetch notifications');
         }
     };
 
-    // Poll quietly — no toast popups (bell dropdown only)
     useEffect(() => {
         fetchNotifications();
-        const interval = setInterval(fetchNotifications, 300000);
+        const interval = setInterval(fetchNotifications, 60000);
         return () => clearInterval(interval);
     }, []);
 
@@ -37,20 +83,7 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
             // Update local state
             setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
             setUnreadCount(prev => Math.max(0, prev - 1));
-
-            // Interaction logic
-            if (metadata?.certificateId) {
-                // Navigate to certificates or trigger download?
-                // For now, let's navigate to dashboard/certificates (if that route existed) or just alert
-                // Actually the user just wants to know "download it".
-                // I'll assume navigating to the My Certificates page is best if it exists, or just root.
-                // Assuming /dashboard loads My Certificates by default for staff.
-                navigate('/dashboard');
-            } else if (metadata?.userId && (metadata?.kind === 'address_history_gap' || metadata?.kind === 'dbs_declaration_due')) {
-                navigate(`/dashboard/staff/${metadata.userId}`);
-            } else if (metadata?.kind === 'schedule_due' || metadata?.kind === 'schedule_created') {
-                navigate('/dashboard/schedules');
-            }
+            openNotification(metadata);
         } catch (error) {
             console.error('Failed to mark read');
         }
@@ -83,16 +116,29 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
 
             {/* Search Bar - Center */}
             <TextInput
+                ref={searchInputRef}
                 placeholder="Search staff..."
+                type="search"
+                name="staff-search"
+                autoComplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
                 size="xs"
                 radius="xl"
                 leftSection={<Search size={14} color="white" />}
-                value={searchQuery}
+                value={searchQuery ?? ''}
                 onChange={(e) => {
                     const val = e.currentTarget.value;
                     onSearch?.(val);
-                    // Staff results only render on the Staff Directory — open it when searching from elsewhere.
-                    if (val.trim() && location.pathname !== '/dashboard/staff') {
+                    // Autofill writes the value without focusing this field. A real
+                    // keystroke only arrives while the field is the active element.
+                    const field = searchInputRef.current;
+                    if (
+                        val.trim() &&
+                        location.pathname !== '/dashboard/staff' &&
+                        field !== null &&
+                        document.activeElement === field
+                    ) {
                         navigate('/dashboard/staff');
                     }
                 }}
@@ -120,7 +166,14 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
                 <Menu shadow="md" width={320} position="bottom-end" radius="md">
                     <Menu.Target>
                         <ActionIcon variant="filled" color="rgba(255,255,255,0.1)" size="lg" radius="xl">
-                            <Indicator disabled={unreadCount === 0} color="#267FBA" size={8} offset={2} withBorder processing>
+                            <Indicator
+                                disabled={unreadCount === 0}
+                                label={unreadCount > 9 ? '9+' : unreadCount}
+                                color="#267FBA"
+                                size={18}
+                                offset={4}
+                                withBorder
+                            >
                                 <Bell size={18} color="#1A1A1A" />
                             </Indicator>
                         </ActionIcon>

@@ -25,7 +25,6 @@ import {
     LoadingOverlay,
     List,
     Menu,
-    ScrollArea,
     FileButton
 } from '@mantine/core';
 import {
@@ -51,6 +50,7 @@ import {
     AlertCircle,
     Trash,
     Download,
+    Printer,
     RotateCcw,
     ChevronDown,
     ClipboardList,
@@ -66,7 +66,28 @@ import {
 import { Link, useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { notifications } from '@mantine/notifications';
 import { useState, useEffect, useRef } from 'react';
-import { SignaturePad } from './SignaturePad';
+import { ElectronicSignatureField, isDrawnSignature } from './SignaturePad';
+
+/** Form modals fill the screen and scroll inside it. One scroller, the modal body. */
+const fullScreenFormModalStyles = {
+    header: { display: 'none' as const },
+    content: {
+        height: '100dvh',
+        maxHeight: '100dvh',
+        display: 'flex',
+        flexDirection: 'column' as const,
+        overflow: 'hidden',
+    },
+    body: {
+        flex: 1,
+        minHeight: 0,
+        overflowY: 'auto' as const,
+        padding: 16,
+        paddingBottom: 48,
+    },
+};
+import { buildReviewFormDocumentHtml } from './reviewFormDocument';
+import '../lib/inhouseDocxRenderer';
 import axios from 'axios';
 import { PersonalInformationTab } from './profile/PersonalInformationTab';
 import { DbsTab } from './profile/DbsTab';
@@ -76,6 +97,7 @@ import { LeaveAttendanceTab } from './profile/LeaveAttendanceTab';
 import { PayrollTab } from './profile/PayrollTab';
 import { hasDashboardAccess, isManagementRole, isPayrollRole, canMutate, isStaffPortalRole, getStoredRole } from '../utils/roles';
 import { InHouseTrainingTab } from './profile/InHouseTrainingTab';
+import { ResetPasswordModal } from './profile/ResetPasswordModal';
 import {
     employmentStatusBadgeColor,
     employmentStatusLabel,
@@ -86,6 +108,10 @@ import {
     packThirdMonthDocumentation,
     unpackThirdMonthDocumentation,
 } from '../utils/thirdMonthReview';
+import {
+    fetchAuthorizedImageObjectUrl,
+    profilePictureRequestPath,
+} from '../utils/authImage';
 
 const appraisalWrapTextareaStyles = {
     input: {
@@ -354,7 +380,7 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
 };
 
 // Review Form Cards Component (similar to Course Cards)
-const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, isAdmin, canDelete }: { forms: any[], onEdit: (form: any) => void, onDelete: (form: any) => void, onDownload: (form: any) => void, onView: (form: any) => void, isAdmin: boolean, canDelete?: boolean }) => {
+const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocumentView, isAdmin, canDelete }: { forms: any[], onEdit: (form: any) => void, onDelete: (form: any) => void, onDownload: (form: any) => void, onView: (form: any) => void, onDocumentView: (form: any) => void, isAdmin: boolean, canDelete?: boolean }) => {
     const allowDelete = canDelete ?? isAdmin;
     if (forms.length === 0) {
         return <Text c="dimmed" ta="center" py="xl">No saved forms found.</Text>;
@@ -399,7 +425,7 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, isAdmin,
                             <Group gap={4} onClick={(e) => e.stopPropagation()}>
                                 {!isAdmin && (
                                     <>
-                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onView(form)} title="View Form">
+                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onDocumentView(form)} title="View">
                                             <Eye size={14} />
                                         </ActionIcon>
                                         {!form.careStaffSignature && (
@@ -411,10 +437,13 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, isAdmin,
                                 )}
                                 {isAdmin && (
                                     <>
-                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onEdit(form)}>
+                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onDocumentView(form)} title="View">
+                                            <Eye size={14} />
+                                        </ActionIcon>
+                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onEdit(form)} title="Edit">
                                             <Edit size={14} />
                                         </ActionIcon>
-                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onDownload(form)}>
+                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onDownload(form)} title="Download">
                                             <Download size={14} />
                                         </ActionIcon>
                                     </>
@@ -449,6 +478,7 @@ export const StaffProfilePage = () => {
     const [profile, setProfile] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [profilePictureUrl, setProfilePictureUrl] = useState<string | null>(null);
+    const [resetPasswordOpen, setResetPasswordOpen] = useState(false);
     const profilePictureUrlRef = useRef<string | null>(null);
 
     // Dynamic Course State
@@ -680,6 +710,8 @@ export const StaffProfilePage = () => {
     const [reviewForms, setReviewForms] = useState<any[]>([]);
     const [reviewFormLoading, setReviewFormLoading] = useState(false);
     const [deleteReviewFormModal, setDeleteReviewFormModal] = useState(false);
+    const [reviewDocumentHtml, setReviewDocumentHtml] = useState<string | null>(null);
+    const reviewDocumentFrame = useRef<HTMLIFrameElement>(null);
     const [reviewFormToDelete, setReviewFormToDelete] = useState<any>(null);
     const [editingReviewFormId, setEditingReviewFormId] = useState<string | null>(null);
 
@@ -809,58 +841,12 @@ export const StaffProfilePage = () => {
                 if (cancelled) return;
                 setProfile(response.data);
 
-                // Load profile picture as blob for authenticated access
-                const targetUserId = response.data.user?.id || response.data.id;
-                if (response.data.profilePicture && typeof response.data.profilePicture === 'string' && response.data.profilePicture.trim() && targetUserId) {
-                    try {
-                        // Bust browser HTTP cache using the stored object key (changes on every upload).
-                        const picKey = String(response.data.profilePicture);
-                        const picVersion = picKey.includes('/')
-                            ? picKey.split('/').pop() || String(Date.now())
-                            : picKey;
-                        const imageResponse = await axios.get(
-                            `/api/v1/staff/${targetUserId}/profile-picture?v=${encodeURIComponent(picVersion)}`,
-                            {
-                                headers: {
-                                    Authorization: `Bearer ${token}`,
-                                    'Cache-Control': 'no-cache',
-                                    Pragma: 'no-cache',
-                                },
-                                responseType: 'blob',
-                                signal: controller.signal,
-                            },
-                        );
-                        if (cancelled) return;
-                        const blob = imageResponse.data as Blob;
-                        if (!blob || blob.size === 0) {
-                            setProfilePictureUrl(null);
-                        } else {
-                            // Reject JSON/error payloads that were returned as blobs
-                            const looksLikeImage =
-                                !blob.type ||
-                                blob.type.startsWith('image/') ||
-                                blob.type === 'application/octet-stream';
-                            if (!looksLikeImage) {
-                                setProfilePictureUrl(null);
-                            } else {
-                                if (profilePictureUrlRef.current) {
-                                    URL.revokeObjectURL(profilePictureUrlRef.current);
-                                }
-                                const blobUrl = URL.createObjectURL(blob);
-                                profilePictureUrlRef.current = blobUrl;
-                                setProfilePictureUrl(blobUrl);
-                            }
-                        }
-                    } catch (error) {
-                        if (cancelled || axios.isCancel(error)) return;
-                        console.error('Failed to load profile picture:', error);
-                        setProfilePictureUrl(null);
-                    }
-                } else if (!cancelled) {
-                    setProfilePictureUrl(null);
-                }
+                // Profile picture loads in its own effect so aborting this
+                // data fetch (Strict Mode remount / navigation) cannot leave
+                // the avatar stuck on initials after a cancelled blob request.
 
                 // 3. Fetch Linked Data (Certificates, Training)
+                const targetUserId = response.data.user?.id || response.data.id;
                 if (targetUserId && !cancelled) {
                     // Certificates
                     try {
@@ -931,6 +917,57 @@ export const StaffProfilePage = () => {
             controller.abort();
         };
     }, [id, navigate]);
+
+    // Load the avatar as an authorized blob. Revoke only when the source
+    // changes or the page unmounts — never on an unrelated re-render.
+    useEffect(() => {
+        const userId = profile?.user?.id;
+        const stored =
+            typeof profile?.profilePicture === 'string' ? profile.profilePicture.trim() : '';
+
+        if (!userId || !stored) {
+            if (profilePictureUrlRef.current) {
+                URL.revokeObjectURL(profilePictureUrlRef.current);
+                profilePictureUrlRef.current = null;
+            }
+            setProfilePictureUrl(null);
+            return;
+        }
+
+        const controller = new AbortController();
+        let cancelled = false;
+        const requestPath = profilePictureRequestPath(userId, stored);
+
+        (async () => {
+            try {
+                const blobUrl = await fetchAuthorizedImageObjectUrl(requestPath, {
+                    signal: controller.signal,
+                });
+                if (cancelled) {
+                    if (blobUrl) URL.revokeObjectURL(blobUrl);
+                    return;
+                }
+                if (profilePictureUrlRef.current) {
+                    URL.revokeObjectURL(profilePictureUrlRef.current);
+                }
+                profilePictureUrlRef.current = blobUrl;
+                setProfilePictureUrl(blobUrl);
+            } catch (error) {
+                if (cancelled || axios.isCancel(error)) return;
+                console.error('Failed to load profile picture:', error);
+                if (profilePictureUrlRef.current) {
+                    URL.revokeObjectURL(profilePictureUrlRef.current);
+                    profilePictureUrlRef.current = null;
+                }
+                setProfilePictureUrl(null);
+            }
+        })();
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
+    }, [profile?.user?.id, profile?.profilePicture]);
 
     // Cleanup blob URL on unmount only (avoid revoking the active URL on every update)
     useEffect(() => {
@@ -1484,797 +1521,16 @@ export const StaffProfilePage = () => {
 
     const handleReviewFormDownload = (form: any) => {
         const printWindow = window.open('', '_blank');
-        if (printWindow) {
-            // Check if it's an appraisal form
-            if (form.formType === 'appraisal' && (form.formSubType === 'Appraisal Form 3 Self Review' || form.formSubType === 'Appraisal Form 4 Self Review')) {
-                let data: any = {};
-                try {
-                    const parsed = form.documentationComments ? JSON.parse(form.documentationComments) : null;
-                    data = parsed?.data || {};
-                } catch { /* ignore */ }
-                const block = (q: string, a: string) => `<h3>${q}</h3><div class="box">${a || ''}</div>`;
-                const form4Self = form.formSubType === 'Appraisal Form 4 Self Review';
-                const perf = form4Self
-                    ? [
-                        ['1. What areas of your practice would you like to take to the next level during next year?', data.meetResponsibilities],
-                        ['2. Reflect on the objectives agreed at your previous appraisal.', data.achieveGoals],
-                        ['3. What are your strongest areas of practice?', data.strengths],
-                        ['4. Which aspects of your practice still require development?', data.weakness],
-                        ['5. What are your proposed development priorities for your next year?', data.proposedObjectives],
-                    ]
-                    : [
-                        ['1. Meeting job/role responsibilities', data.meetResponsibilities],
-                        ['2. Achieving work goals from the last review', data.achieveGoals],
-                        ['3. Particular strengths', data.strengths],
-                        ['4. Particular weakness', data.weakness],
-                        ['5. Objectives for the next 12 months', data.proposedObjectives],
-                    ];
-                const dev = form4Self
-                    ? [
-                        ['1. What learning, experience, feedback, supervision, coaching or training has had the greatest impact?', data.developmentUndertaken],
-                        ['2. How has your increased experience changed the way you prioritise tasks, communicate, recognise risk and respond to changing needs?', data.developmentHelped],
-                        ['3. What challenges have limited your development this year?', data.constraints],
-                        ['4. What additional training or development would be valuable for next year?', data.trainingRequirements],
-                        ['5. What changes have you noticed in your confidence, judgement, communication and independence?', data.personalProgress],
-                    ]
-                    : [
-                        ['Professional development in the last 12 months', data.developmentUndertaken],
-                        ['How has this helped you work more effectively?', data.developmentHelped],
-                        ['Constraints and additional support', data.constraints],
-                        ['Training and development requirements', data.trainingRequirements],
-                        ['Personal and professional progress', data.personalProgress],
-                    ];
-                const behaviour = form4Self
-                    ? [
-                        ['1. What aspects of care work give you the greatest sense of purpose and professional satisfaction?', data.motivates],
-                        ['2. What workplace situations can affect your motivation?', data.demotivates],
-                        ['3. How do you contribute beyond your individual duties to the effectiveness of the team?', data.teamDynamics],
-                    ]
-                    : [
-                        ['What motivates you?', data.motivates],
-                        ['What demotivates you?', data.demotivates],
-                        ['Contribution to the office/team', data.teamDynamics],
-                    ];
-                printWindow.document.write(`<!DOCTYPE html><html><head><title>Self Review</title><style>body{font-family:Arial,sans-serif;padding:24px}h1{color:#139639}h3{color:#267FBA;font-size:14px}.box{border:1px solid #ccc;border-radius:8px;padding:10px;white-space:pre-wrap;min-height:40px}</style></head><body><h1>ANNUAL PERFORMANCE &amp; DEVELOPMENT – SELF REVIEW</h1><p><strong>Staff Name:</strong> ${data.staffName || ''}</p><p><strong>Appraiser:</strong> ${data.appraiser || ''}</p><p><strong>Job Title:</strong> ${data.jobTitle || ''}</p><p><strong>Date:</strong> ${data.date || ''}</p><h2>Performance</h2>${perf.map(([q, a]) => block(q, a)).join('')}<h2>Personal/Professional Development</h2>${dev.map(([q, a]) => block(q, a)).join('')}<h2>Behaviour</h2>${behaviour.map(([q, a]) => block(q, a)).join('')}<p><strong>Signed date:</strong> ${data.signatureDate || ''}</p></body></html>`);
-                printWindow.document.close();
-                setTimeout(() => printWindow.print(), 250);
-                return;
-            }
-            if (form.formType === 'appraisal' && (form.formSubType === 'Appraisal Form 3' || form.formSubType === 'Appraisal Form 4')) {
-                let data: any = {};
-                try {
-                    const parsed = form.documentationComments ? JSON.parse(form.documentationComments) : null;
-                    data = parsed?.data || {};
-                } catch { /* ignore */ }
-                const rows = (data.objectives || []).map((o: any) => `<tr><td>${o.objective || ''}</td><td>${o.how || ''}</td><td>${o.dateAchieved || ''}</td><td>${o.evidence || ''}</td></tr>`).join('');
-                printWindow.document.write(`<!DOCTYPE html><html><head><title>Annual Performance Review</title><style>body{font-family:Arial,sans-serif;padding:24px}h1{color:#139639}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:8px;vertical-align:top} .box{border:1px solid #267FBA;border-radius:8px;padding:12px;white-space:pre-wrap}</style></head><body><h1>ANNUAL PERFORMANCE &amp; DEVELOPMENT REVIEW</h1><p><strong>Staff Name:</strong> ${data.staffName || ''}</p><p><strong>Appraiser:</strong> ${data.appraiser || ''}</p><p><strong>Job Title:</strong> ${data.jobTitle || ''}</p><p><strong>Date:</strong> ${data.date || ''}</p><h3>Review discussion</h3><div class="box">${data.summary || ''}</div><h3>Objectives for next year</h3><table><tr><th>Agreed objectives</th><th>How will this be achieved?</th><th>Date to be achieved</th><th>Evidence</th></tr>${rows}</table><p><strong>Recommended rating:</strong> ${data.rating || ''}</p></body></html>`);
-                printWindow.document.close();
-                setTimeout(() => printWindow.print(), 250);
-                return;
-            }
-            if (form.formType === 'appraisal' && (form.formSubType === '1st Year Appraisal' || form.formSubType === 'Second Year Appraisal')) {
-                // Parse the appraisal data from documentationComments
-                let appraisalData: any = {};
-                if (form.documentationComments) {
-                    try {
-                        const parsed = JSON.parse(form.documentationComments);
-                        if (parsed.type === 'firstYearAppraisal' && parsed.data) {
-                            appraisalData = parsed.data;
-                        }
-                    } catch (e) {
-                        console.error('Failed to parse appraisal data', e);
-                    }
-                }
-                
-                // Render the full appraisal form (same as on-screen)
-                const renderAppraisalFormHTML = (data: any) => {
-                    const renderTable = (rows: any[], headers: string[], isObjectives = false) => {
-                        if (!rows || rows.length === 0) return '';
-                        let html = '<table style="width: 100%; border-collapse: collapse; margin: 10px 0;">';
-                        html += '<thead><tr>';
-                        headers.forEach(h => html += `<th style="border: 1px solid #000; padding: 8px; background: #f0f0f0;">${h}</th>`);
-                        html += '</tr></thead><tbody>';
-                        rows.forEach(row => {
-                            html += '<tr>';
-                            if (isObjectives) {
-                                html += `<td style="border: 1px solid #000; padding: 8px;">${row.objective || ''}</td>`;
-                                html += `<td style="border: 1px solid #000; padding: 8px;">${row.measure || ''}</td>`;
-                                html += `<td style="border: 1px solid #000; padding: 8px;">${row.score || ''}</td>`;
-                                if (row.comment !== undefined) {
-                                    html += `<td style="border: 1px solid #000; padding: 8px;">${row.comment || ''}</td>`;
-                                }
-                            } else if (row.keyArea) {
-                                html += `<td style="border: 1px solid #000; padding: 8px;">${row.keyArea || ''}</td>`;
-                                html += `<td style="border: 1px solid #000; padding: 8px;">${row.actionPlan || ''}</td>`;
-                                html += `<td style="border: 1px solid #000; padding: 8px;">${row.targetDate || ''}</td>`;
-                            }
-                            html += '</tr>';
-                        });
-                        html += '</tbody></table>';
-                        return html;
-                    };
-                    
-                    const renderCapabilityTable = (scores: Record<string, { score: string; notes: string }>, areas: string[]) => {
-                        if (!scores || Object.keys(scores).length === 0) return '';
-                        let html = '<table style="width: 100%; border-collapse: collapse; margin: 10px 0;">';
-                        html += '<thead><tr>';
-                        html += '<th style="border: 1px solid #000; padding: 8px; background: #f0f0f0;">Capability Area</th>';
-                        html += '<th style="border: 1px solid #000; padding: 8px; background: #f0f0f0;">Score</th>';
-                        html += '<th style="border: 1px solid #000; padding: 8px; background: #f0f0f0;">Notes and Comments</th>';
-                        html += '</tr></thead><tbody>';
-                        areas.forEach(area => {
-                            const scoreData = scores[area];
-                            html += '<tr>';
-                            html += `<td style="border: 1px solid #000; padding: 8px;">${area}</td>`;
-                            html += `<td style="border: 1px solid #000; padding: 8px;">${scoreData?.score || ''}</td>`;
-                            html += `<td style="border: 1px solid #000; padding: 8px;">${scoreData?.notes || ''}</td>`;
-                            html += '</tr>';
-                        });
-                        html += '</tbody></table>';
-                        return html;
-                    };
-                    
-                    const capabilityAreas = [
-                        'Customer/ Clients Relations', 'Time Management', 'Reporting and Administration', 
-                        'Communication Skills', 'Delegation Skills', 'IT/Equipment/Machinery Skills',
-                        'Ability to reflect on own performance', 'Problem-solving and decision making',
-                        'Team working and developing others', 'Energy, determination and work rate',
-                        'Professional Development', 'Steadiness under pressure',
-                        'Adaptability, flexibility and mobility', 'Personal appearance and image',
-                        'Clinical Skills', 'Personal Care', 'Emotional Support', 'Cultural Competence',
-                        'Safety and Infection Control', 'Documentation and Record Keeping',
-                        'Ethical Practice', 'Care Planning and Coordination', 'Reliability and Punctuality'
-                    ];
-                    
-                    const newRoleAreas = [
-                        'Leadership and Management', 'Care Planning and Coordination',
-                        'Problem Solving and Decision-Making', 'Resource Management',
-                        'Teamwork and Collaboration', 'Knowledge and Competence',
-                        'Supervision and Management'
-                    ];
-                    
-                    return `
-                        <div style="margin-bottom: 30px; border: 1px solid #ddd; padding: 16px;">
-                            <h3 style="margin-top: 0;">Preparation for Appraisal</h3>
-                            <p style="font-size: 12px; color: #666;">This section is to be completed by the Appraisee prior to the appraisal interview.</p>
-                            <table style="width: 100%; border-collapse: collapse; margin: 10px 0;">
-                                <tr>
-                                    <td style="padding: 8px; border: 1px solid #000;"><strong>Name:</strong></td>
-                                    <td style="padding: 8px; border: 1px solid #000;">${data.appraiseeName || ''}</td>
-                                    <td style="padding: 8px; border: 1px solid #000;"><strong>Job title:</strong></td>
-                                    <td style="padding: 8px; border: 1px solid #000;">${data.appraiseeJobTitle || ''}</td>
-                                </tr>
-                            </table>
-                            <p><strong>Date:</strong> ${data.appraisalDate || ''}</p>
-                            <p><strong>Describe your understanding of your key responsibilities and duties:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 60px;">${data.keyResponsibilities || ''}</p>
-                            <p><strong>Which parts of the job do you feel you do well?</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.partsDoneWell || ''}</p>
-                            <p><strong>List the objectives you set out to achieve:</strong></p>
-                            ${renderTable(data.objectives || [], ['Objective', 'Measure/Standard', 'Score from 1 to 5'], true)}
-                            <p><strong>Score your own capability or knowledge:</strong></p>
-                            ${renderCapabilityTable(data.capabilityScores || {}, capabilityAreas)}
-                            ${data.newRoleRequirements ? `
-                                <p><strong>New role requirements:</strong> ${data.newRoleRequirements}</p>
-                                ${renderCapabilityTable(data.newRoleCapabilities || {}, newRoleAreas)}
-                            ` : ''}
-                            <p><strong>Which parts of your job do you have difficulties with?</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.difficulties || ''}</p>
-                            <p><strong>Support from manager:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.supportFromManager || ''}</p>
-                            <p><strong>Training and support needed:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.trainingNeeded || ''}</p>
-                            <p><strong>Compliance Responsibilities: Is there any change in your DBS status?</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.complianceResponsibilities || ''}</p>
-                            <p><strong>Relationship with managers:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.relationshipWithManagers || ''}</p>
-                            <p><strong>Relationship with co-workers:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.relationshipWithCoworkers || ''}</p>
-                            <p><strong>Career goals (2 years):</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.careerGoals2Years || ''}</p>
-                            <p><strong>Other points:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.otherPoints || ''}</p>
-                            <p><strong>Comments from the reviewer:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.reviewerComments1 || ''}</p>
-                        </div>
-                        
-                        <div style="margin-bottom: 30px; border: 1px solid #ddd; padding: 16px;">
-                            <h3 style="margin-top: 0;">Performance Appraisal Form</h3>
-                            <p style="font-size: 12px; color: #666;">This section is to be completed by the Appraiser prior to the appraisal interview.</p>
-                            <table style="width: 100%; border-collapse: collapse; margin: 10px 0;">
-                                <tr>
-                                    <td style="padding: 8px; border: 1px solid #000;"><strong>Name of Appraisee:</strong></td>
-                                    <td style="padding: 8px; border: 1px solid #000;">${data.appraiseeName || ''}</td>
-                                    <td style="padding: 8px; border: 1px solid #000;"><strong>Job title:</strong></td>
-                                    <td style="padding: 8px; border: 1px solid #000;">${data.appraiseeJobTitle || ''}</td>
-                                </tr>
-                                <tr>
-                                    <td style="padding: 8px; border: 1px solid #000;"><strong>Length of time in current position:</strong></td>
-                                    <td style="padding: 8px; border: 1px solid #000;">${data.lengthInPosition || ''}</td>
-                                    <td style="padding: 8px; border: 1px solid #000;"><strong>Appraiser name:</strong></td>
-                                    <td style="padding: 8px; border: 1px solid #000;">${data.appraiserName || ''}</td>
-                                </tr>
-                                <tr>
-                                    <td style="padding: 8px; border: 1px solid #000;"><strong>Date:</strong></td>
-                                    <td style="padding: 8px; border: 1px solid #000;" colspan="3">${data.appraiserDate || ''}</td>
-                                </tr>
-                            </table>
-                            <p><strong>Current Business Needs:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.currentBusinessNeeds || ''}</p>
-                            <p><strong>Record of gathered information:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.gatheredInformation || ''}</p>
-                            <p><strong>Current Performance Strengths:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.currentPerformanceStrengths || ''}</p>
-                            <p><strong>List the objectives which the Appraisee had agreed to achieve:</strong></p>
-                            ${renderTable(data.appraiserObjectives || [], ['Objective', 'Measure/Standard', 'Score from 1 to 5', 'Comment'], true)}
-                            <p><strong>Score the appraisee's capability:</strong></p>
-                            ${renderCapabilityTable(data.appraiserCapabilityScores || {}, capabilityAreas)}
-                            ${data.newRoleRequirements ? `
-                                <p><strong>New role requirements capabilities:</strong></p>
-                                ${renderCapabilityTable(data.appraiserNewRoleCapabilities || {}, newRoleAreas)}
-                            ` : ''}
-                            <p><strong>How the Appraisee improve:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 60px;">${data.improvementDetails || ''}</p>
-                            <p><strong>Development and Training:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.developmentTraining || ''}</p>
-                            ${data.training1 ? `
-                                <p><strong>Training sessions:</strong></p>
-                                <p>1. ${data.training1 || ''} - ${data.training1How || ''}</p>
-                                ${data.training2 ? `<p>2. ${data.training2 || ''} - ${data.training2How || ''}</p>` : ''}
-                                ${data.training3 ? `<p>3. ${data.training3 || ''} - ${data.training3How || ''}</p>` : ''}
-                            ` : ''}
-                            <p><strong>Job Description changes:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.jobDescriptionChanges || ''}</p>
-                            <p><strong>Interview Notes:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.interviewNotes || ''}</p>
-                            <p><strong>Appraisee's comments:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 60px;">${data.appraiseeComments || ''}</p>
-                            <p><strong>Comments from the reviewer:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.reviewerComments2 || ''}</p>
-                            <table style="width: 100%; border-collapse: collapse; margin: 10px 0;">
-                                <tr>
-                                    <td style="padding: 8px; border: 1px solid #000;">
-                                        <strong>Signature (Appraisee):</strong>
-                                        ${data.appraiseeSignature && data.appraiseeSignature.startsWith('data:image') 
-                                            ? `<img src="${data.appraiseeSignature}" alt="Appraisee Signature" style="max-width: 200px; max-height: 80px; display: block; margin-top: 5px;" />` 
-                                            : data.appraiseeSignature || ''}
-                                    </td>
-                                    <td style="padding: 8px; border: 1px solid #000;">
-                                        <strong>Signature (Appraiser):</strong>
-                                        ${data.appraiserSignature && data.appraiserSignature.startsWith('data:image') 
-                                            ? `<img src="${data.appraiserSignature}" alt="Appraiser Signature" style="max-width: 200px; max-height: 80px; display: block; margin-top: 5px;" />` 
-                                            : data.appraiserSignature || ''}
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <td style="padding: 8px; border: 1px solid #000;" colspan="2"><strong>Date:</strong> ${data.signatureDate || ''}</td>
-                                </tr>
-                            </table>
-                        </div>
-                        
-                        <div style="margin-bottom: 30px; border: 1px solid #ddd; padding: 16px;">
-                            <h3 style="margin-top: 0;">Action Plan</h3>
-                            <p><strong>Name:</strong> ${data.actionPlanName || ''}</p>
-                            ${renderTable(data.actionPlanItems || [], ['Key Areas Discussed', 'Action Plan to be Followed', 'Target Date'], false)}
-                            <p><strong>Comments from the reviewer:</strong></p>
-                            <p style="white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; min-height: 40px;">${data.reviewerComments3 || ''}</p>
-                        </div>
-                    `;
-                };
-                
-                const htmlContent = `
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                        <title>${form.formSubType} - Performance Appraisal</title>
-                        <style>
-                            * { box-sizing: border-box; }
-                            body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 0; background: #fff; }
-                            @media print {
-                                body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; }
-                                .page { width: 210mm; margin: 0; padding: 10mm; }
-                                .section-card { page-break-inside: avoid; }
-                            }
-                            .page { max-width: 850px; margin: 0 auto; padding: 24px; }
-                            .section-card { border: 3px solid #267FBA; border-radius: 12px; overflow: hidden; margin-bottom: 24px; }
-                            .section-card.blue { border-color: #139639; }
-                            .card-header { padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; }
-                            .card-header.green { background: linear-gradient(135deg, #139639 0%, #267FBA 100%); }
-                            .card-header.blue { background: linear-gradient(135deg, #267FBA 0%, #139639 100%); }
-                            .card-header h1 { color: #fff; font-size: 20px; margin: 0; letter-spacing: 2px; text-transform: uppercase; }
-                            .card-header h2 { color: #fff; font-size: 16px; margin: 4px 0 0; font-weight: 800; }
-                            .card-header img { height: 50px; border-radius: 50%; background: #fff; padding: 3px; }
-                            .card-body { padding: 20px 24px; }
-                            .info-label { font-size: 10px; font-weight: 700; color: #139639; text-transform: uppercase; margin-bottom: 3px; }
-                            .info-value { font-size: 13px; font-weight: 600; color: #222; margin-bottom: 10px; }
-                            h3 { color: #139639; font-size: 14px; margin: 16px 0 8px; border-bottom: 2px solid #e0e0e0; padding-bottom: 4px; }
-                            h3.green { color: #267FBA; }
-                            .text-block { white-space: pre-wrap; border: 1px solid #e0e0e0; border-radius: 6px; padding: 8px 10px; min-height: 36px; font-size: 12px; line-height: 1.6; margin-bottom: 12px; background: #fafafa; }
-                            table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 12px; }
-                            td, th { border: 1px solid #bbb; padding: 6px 8px; vertical-align: top; }
-                            th { background: #e3f0f8; font-weight: 700; color: #139639; text-align: left; }
-                            .cap-table td:first-child { width: 50%; }
-                            .cap-table td:nth-child(2) { width: 15%; text-align: center; }
-                            .sig-row { display: flex; gap: 14px; margin-top: 16px; }
-                            .sig-box { flex: 1; border: 1px solid #267FBA; border-radius: 8px; padding: 12px; }
-                            .sig-box.blue { border-color: #139639; }
-                            .sig-label { font-size: 12px; font-weight: 800; margin-bottom: 6px; }
-                            .sig-label.green { color: #267FBA; }
-                            .sig-label.blue { color: #139639; }
-                            .sig-img { max-width: 200px; max-height: 70px; display: block; }
-                            .sig-placeholder { border: 2px dashed #ccc; border-radius: 6px; min-height: 60px; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 12px; background: #fafafa; }
-                        </style>
-                    </head>
-                    <body>
-                        <div class="page">
-                            <!-- ═══ Section 1: Preparation for Appraisal ═══ -->
-                            <div class="section-card">
-                                <div class="card-header green">
-                                    <div>
-                                        <h1>Lets Care All</h1>
-                                        <h2>${form.formSubType === 'Second Year Appraisal' ? 'Preparation for Appraisal Year 2024-25' : 'Preparation for Appraisal'}</h2>
-                                    </div>
-                                    <img src="/assets/logo.png" alt="Logo" />
-                                </div>
-                                <div class="card-body">
-                                    <p style="font-size:11px;color:#666;font-style:italic;margin:0 0 12px;">This section is to be completed by the Appraisee prior to the appraisal interview.</p>
-                                    <div style="display:flex;gap:16px;">
-                                        <div style="flex:1;"><div class="info-label">Name</div><div class="info-value">${appraisalData.appraiseeName || form.staffName || '-'}</div></div>
-                                        <div style="flex:1;"><div class="info-label">Job Title</div><div class="info-value">${appraisalData.appraiseeJobTitle || '-'}</div></div>
-                                        <div style="flex:1;"><div class="info-label">Date</div><div class="info-value">${appraisalData.appraisalDate || form.dateOfReview || '-'}</div></div>
-                                    </div>
-                                    <h3>Key Responsibilities and Duties</h3>
-                                    <div class="text-block">${appraisalData.keyResponsibilities || ''}</div>
-                                    <h3>Parts of the Job Done Well</h3>
-                                    <div class="text-block">${appraisalData.partsDoneWell || ''}</div>
-                                    ${appraisalData.objectives && appraisalData.objectives.length > 0 ? `
-                                        <h3>Objectives</h3>
-                                        <table><thead><tr><th>Objective</th><th>Measure/Standard</th><th>Score (1-5)</th></tr></thead><tbody>
-                                        ${appraisalData.objectives.map((o: any) => `<tr><td>${o.objective || ''}</td><td>${o.measure || ''}</td><td style="text-align:center;">${o.score || ''}</td></tr>`).join('')}
-                                        </tbody></table>
-                                    ` : ''}
-                                    ${appraisalData.capabilityScores && Object.keys(appraisalData.capabilityScores).length > 0 ? `
-                                        <h3>Self-Assessment Capability Scores</h3>
-                                        <table class="cap-table"><thead><tr><th>Capability Area</th><th>Score</th><th>Notes</th></tr></thead><tbody>
-                                        ${Object.entries(appraisalData.capabilityScores).map(([area, val]: [string, any]) => `<tr><td>${area}</td><td style="text-align:center;">${val?.score || ''}</td><td>${val?.notes || ''}</td></tr>`).join('')}
-                                        </tbody></table>
-                                    ` : ''}
-                                    ${appraisalData.newRoleRequirements ? `
-                                        <h3 class="green">New Role Requirements: ${appraisalData.newRoleRequirements}</h3>
-                                        ${appraisalData.newRoleCapabilities && Object.keys(appraisalData.newRoleCapabilities).length > 0 ? `
-                                            <table class="cap-table"><thead><tr><th>Capability Area</th><th>Score</th><th>Notes</th></tr></thead><tbody>
-                                            ${Object.entries(appraisalData.newRoleCapabilities).map(([area, val]: [string, any]) => `<tr><td>${area}</td><td style="text-align:center;">${val?.score || ''}</td><td>${val?.notes || ''}</td></tr>`).join('')}
-                                            </tbody></table>
-                                        ` : ''}
-                                    ` : ''}
-                                    <h3>Difficulties</h3><div class="text-block">${appraisalData.difficulties || ''}</div>
-                                    <h3>Support from Manager</h3><div class="text-block">${appraisalData.supportFromManager || ''}</div>
-                                    <h3>Training / Support Needed</h3><div class="text-block">${appraisalData.trainingNeeded || ''}</div>
-                                    <h3>Compliance Responsibilities: Is there any change in your DBS status?</h3><div class="text-block">${appraisalData.complianceResponsibilities || ''}</div>
-                                    <h3>Relationship with Managers</h3><div class="text-block">${appraisalData.relationshipWithManagers || ''}</div>
-                                    <h3>Relationship with Co-workers</h3><div class="text-block">${appraisalData.relationshipWithCoworkers || ''}</div>
-                                    <h3>Career Goals (2 Years)</h3><div class="text-block">${appraisalData.careerGoals2Years || ''}</div>
-                                    ${appraisalData.careerGoals5Years ? `<h3>Career Goals (5 Years)</h3><div class="text-block">${appraisalData.careerGoals5Years}</div>` : ''}
-                                    <h3>Other Points</h3><div class="text-block">${appraisalData.otherPoints || ''}</div>
-                                    <h3>Comments from the reviewer</h3><div class="text-block">${appraisalData.reviewerComments1 || ''}</div>
-                                </div>
-                            </div>
-
-                            <!-- ═══ Section 2: Performance Appraisal Form ═══ -->
-                            <div class="section-card blue">
-                                <div class="card-header blue">
-                                    <div>
-                                        <h1>Lets Care All</h1>
-                                        <h2>Performance Appraisal Form</h2>
-                                    </div>
-                                    <img src="/assets/logo.png" alt="Logo" />
-                                </div>
-                                <div class="card-body">
-                                    <p style="font-size:11px;color:#666;font-style:italic;margin:0 0 12px;">This section is to be completed by the Appraiser prior to the appraisal interview.</p>
-                                    <div style="display:flex;gap:16px;flex-wrap:wrap;">
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Appraisee</div><div class="info-value">${appraisalData.appraiseeName || form.staffName || '-'}</div></div>
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Job Title</div><div class="info-value">${appraisalData.appraiseeJobTitle || '-'}</div></div>
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Length in Position</div><div class="info-value">${appraisalData.lengthInPosition || '-'}</div></div>
-                                    </div>
-                                    <div style="display:flex;gap:16px;flex-wrap:wrap;">
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Appraiser</div><div class="info-value">${appraisalData.appraiserName || '-'}</div></div>
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Appraiser Job Title</div><div class="info-value">${appraisalData.appraiserJobTitle || '-'}</div></div>
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Date</div><div class="info-value">${appraisalData.appraiserDate || '-'}</div></div>
-                                    </div>
-                                    <h3>Current Business Needs</h3><div class="text-block">${appraisalData.currentBusinessNeeds || ''}</div>
-                                    <h3>Gathered Information</h3><div class="text-block">${appraisalData.gatheredInformation || ''}</div>
-                                    <h3>Current Performance Strengths</h3><div class="text-block">${appraisalData.currentPerformanceStrengths || ''}</div>
-                                    ${appraisalData.appraiserObjectives && appraisalData.appraiserObjectives.length > 0 ? `
-                                        <h3>Appraiser Objectives</h3>
-                                        <table><thead><tr><th>Objective</th><th>Measure/Standard</th><th>Score</th><th>Comment</th></tr></thead><tbody>
-                                        ${appraisalData.appraiserObjectives.map((o: any) => `<tr><td>${o.objective || ''}</td><td>${o.measure || ''}</td><td style="text-align:center;">${o.score || ''}</td><td>${o.comment || ''}</td></tr>`).join('')}
-                                        </tbody></table>
-                                    ` : ''}
-                                    ${appraisalData.appraiserCapabilityScores && Object.keys(appraisalData.appraiserCapabilityScores).length > 0 ? `
-                                        <h3>Appraiser Capability Scores</h3>
-                                        <table class="cap-table"><thead><tr><th>Capability Area</th><th>Score</th><th>Notes</th></tr></thead><tbody>
-                                        ${Object.entries(appraisalData.appraiserCapabilityScores).map(([area, val]: [string, any]) => `<tr><td>${area}</td><td style="text-align:center;">${val?.score || ''}</td><td>${val?.notes || ''}</td></tr>`).join('')}
-                                        </tbody></table>
-                                    ` : ''}
-                                    ${appraisalData.appraiserNewRoleCapabilities && Object.keys(appraisalData.appraiserNewRoleCapabilities).length > 0 ? `
-                                        <h3 class="green">New Role Capabilities (Appraiser)</h3>
-                                        <table class="cap-table"><thead><tr><th>Capability Area</th><th>Score</th><th>Notes</th></tr></thead><tbody>
-                                        ${Object.entries(appraisalData.appraiserNewRoleCapabilities).map(([area, val]: [string, any]) => `<tr><td>${area}</td><td style="text-align:center;">${val?.score || ''}</td><td>${val?.notes || ''}</td></tr>`).join('')}
-                                        </tbody></table>
-                                    ` : ''}
-                                    <h3>How the Appraisee Can Improve</h3><div class="text-block">${appraisalData.improvementDetails || ''}</div>
-                                    <h3>Development and Training</h3><div class="text-block">${appraisalData.developmentTraining || ''}</div>
-                                    ${appraisalData.training1 ? `
-                                        <h3>Training Sessions</h3>
-                                        <table><thead><tr><th>Training</th><th>How Achieved</th></tr></thead><tbody>
-                                        <tr><td>${appraisalData.training1 || ''}</td><td>${appraisalData.training1How || ''}</td></tr>
-                                        ${appraisalData.training2 ? `<tr><td>${appraisalData.training2}</td><td>${appraisalData.training2How || ''}</td></tr>` : ''}
-                                        ${appraisalData.training3 ? `<tr><td>${appraisalData.training3}</td><td>${appraisalData.training3How || ''}</td></tr>` : ''}
-                                        </tbody></table>
-                                    ` : ''}
-                                    <h3>Job Description Changes</h3><div class="text-block">${appraisalData.jobDescriptionChanges || ''}</div>
-                                    <h3>Interview Notes</h3><div class="text-block">${appraisalData.interviewNotes || ''}</div>
-                                    <h3>Appraisee's Comments</h3><div class="text-block">${appraisalData.appraiseeComments || ''}</div>
-                                    <h3>Comments from the reviewer</h3><div class="text-block">${appraisalData.reviewerComments2 || ''}</div>
-
-                                    <!-- Signatures -->
-                                    <div style="border-top:2px solid #267FBA;padding-top:16px;margin-top:20px;">
-                                        <p style="text-align:center;font-style:italic;font-size:12px;color:#666;">I hereby confirm that this is a fair and accurate representation of the appraisal discussion.</p>
-                                        <div class="sig-row">
-                                            <div class="sig-box">
-                                                <div class="sig-label green">Signature (Appraisee)</div>
-                                                ${appraisalData.appraiseeSignature && appraisalData.appraiseeSignature.startsWith('data:image')
-                                                    ? `<img class="sig-img" src="${appraisalData.appraiseeSignature}" alt="Appraisee Signature" />`
-                                                    : '<div class="sig-placeholder">No signature</div>'}
-                                            </div>
-                                            <div class="sig-box blue">
-                                                <div class="sig-label blue">Signature (Appraiser)</div>
-                                                ${appraisalData.appraiserSignature && appraisalData.appraiserSignature.startsWith('data:image')
-                                                    ? `<img class="sig-img" src="${appraisalData.appraiserSignature}" alt="Appraiser Signature" />`
-                                                    : '<div class="sig-placeholder">No signature</div>'}
-                                            </div>
-                                        </div>
-                                        <div style="margin-top:8px;"><div class="info-label">Date</div><div class="info-value">${appraisalData.signatureDate || ''}</div></div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- ═══ Section 3: Action Plan ═══ -->
-                            <div class="section-card">
-                                <div class="card-header green">
-                                    <div>
-                                        <h1>Lets Care All</h1>
-                                        <h2>Action Plan</h2>
-                                    </div>
-                                    <img src="/assets/logo.png" alt="Logo" />
-                                </div>
-                                <div class="card-body">
-                                    <p style="font-size:11px;color:#666;margin:0 0 10px;">Agree a plan for the forthcoming year.</p>
-                                    <div class="info-label">Name</div><div class="info-value">${appraisalData.actionPlanName || ''}</div>
-                                    ${appraisalData.actionPlanItems && appraisalData.actionPlanItems.length > 0 ? `
-                                        <table><thead><tr><th>Key Areas Discussed</th><th>Action Plan to Follow</th><th>Target Date</th></tr></thead><tbody>
-                                        ${appraisalData.actionPlanItems.map((item: any) => `<tr><td>${item.keyArea || ''}</td><td>${item.actionPlan || ''}</td><td>${item.targetDate || ''}</td></tr>`).join('')}
-                                        </tbody></table>
-                                    ` : ''}
-                                    <h3>Comments from the reviewer</h3><div class="text-block">${appraisalData.reviewerComments3 || ''}</div>
-                                </div>
-                            </div>
-                        </div>
-                    </body>
-                    </html>
-                `;
-                printWindow.document.write(htmlContent);
-                printWindow.document.close();
-                setTimeout(() => {
-                    printWindow.print();
-                }, 250);
-            } else if (form.formType === 'supervision' && (form.formSubType === '1st Year 6th Month' || form.formSubType === '2nd Year 6th Month')) {
-                // Parse the supervision data from documentationComments
-                let supervisionData: any = {};
-                if (form.documentationComments) {
-                    try {
-                        const parsed = JSON.parse(form.documentationComments);
-                        // Check if data is stored as { type: 'supervision', data: {...} }
-                        if (parsed.type === 'supervision' && parsed.data) {
-                            supervisionData = parsed.data;
-                        } else if (parsed.type === 'supervision') {
-                            // If type is supervision but no data property, use the parsed object directly
-                            supervisionData = parsed;
-                        } else {
-                            // Otherwise, use the parsed object directly (for backward compatibility)
-                            supervisionData = parsed;
-                        }
-                    } catch (e) {
-                        console.error('Failed to parse supervision data', e);
-                    }
-                }
-                
-                const d = supervisionData;
-                const is2ndYear = form.formSubType === '2nd Year 6th Month';
-
-                // Build question/answer pairs dynamically
-                const qaPairs: Array<{q: string; a: string}> = [];
-                if (is2ndYear) {
-                    qaPairs.push({ q: 'Actions from the previous work performance reviews', a: d.agreedActionsLastReview || '' });
-                    qaPairs.push({ q: 'What has been my biggest achievement since my last supervision?', a: d.biggestAchievement || '' });
-                    qaPairs.push({ q: "How do I continue to demonstrate the organisation's values in my everyday work?", a: d.organisationValues || '' });
-                    qaPairs.push({ q: 'What challenges have I faced since my last supervision, and how have I managed and overcome them?', a: d.challengesFaced || '' });
-                    qaPairs.push({ q: 'Are there any challenges that remain? If so, what do I need to help me overcome them?', a: d.remainingChallenges || '' });
-                    qaPairs.push({ q: 'What learning and development have I done since my last supervision, and how have I put this learning into practice? Include information about any future learning opportunities.', a: d.learningAndDevelopment || '' });
-                    qaPairs.push({ q: 'What do I want to achieve before my next supervision?', a: d.goalsBeforeNextSupervision || '' });
-                } else {
-                    qaPairs.push({ q: 'Review of Previous Actions / Supervision Topics', a: d.agreedActionsLastReview || '' });
-                    qaPairs.push({ q: 'How did you find your role as a care staff member, and what have you learned?', a: d.roleExperience || '' });
-                    qaPairs.push({ q: 'What new skills have I used as a care staff member?', a: d.newSkillsUsed || '' });
-                    qaPairs.push({ q: 'What challenges have I faced since my last review, and how have I managed and overcome them?', a: d.challengesFaced || '' });
-                    qaPairs.push({ q: 'How do I continue to apply the knowledge I gained from training and qualifications I have achieved in my everyday work?', a: d.trainingImplementation || '' });
-                    qaPairs.push({ q: 'What do I want to learn for my personal development, and how can I put this learning into practice?', a: d.personalDevelopment || '' });
-                    qaPairs.push({ q: 'What do I want to achieve before my next supervision?', a: d.goalsBeforeNextSupervision || '' });
-                }
-                qaPairs.push({ q: 'Feedback from supervisor:', a: d.supervisorFeedback || '' });
-                qaPairs.push({ q: 'Other areas of discussion:', a: d.otherDiscussionAreas || '' });
-                qaPairs.push({ q: 'Agreed actions:', a: d.agreedActions || '' });
-
-                const qaHTML = qaPairs.map(p => `
-                    <h3>${p.q}</h3>
-                    <div class="text-block">${p.a}</div>
-                `).join('');
-
-                const htmlContent = `
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                        <title>${form.formSubType} - Supervision</title>
-                        <style>
-                            * { box-sizing: border-box; }
-                            body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 0; background: #fff; }
-                            @media print {
-                                body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; }
-                                .page { width: 210mm; margin: 0; padding: 10mm; }
-                            }
-                            .page { max-width: 850px; margin: 0 auto; padding: 24px; }
-                            .section-card { border: 3px solid #267FBA; border-radius: 12px; overflow: hidden; }
-                            .card-header { padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, #139639 0%, #267FBA 100%); }
-                            .card-header h1 { color: #fff; font-size: 20px; margin: 0; letter-spacing: 2px; text-transform: uppercase; }
-                            .card-header h2 { color: #fff; font-size: 16px; margin: 4px 0 0; font-weight: 800; }
-                            .card-header .sub { color: rgba(255,255,255,0.8); font-size: 12px; margin-top: 2px; }
-                            .card-header img { height: 50px; border-radius: 50%; background: #fff; padding: 3px; }
-                            .card-body { padding: 20px 24px; }
-                            .info-label { font-size: 10px; font-weight: 700; color: #139639; text-transform: uppercase; margin-bottom: 3px; }
-                            .info-value { font-size: 13px; font-weight: 600; color: #222; margin-bottom: 10px; }
-                            h3 { color: #139639; font-size: 13px; margin: 16px 0 6px; border-bottom: 2px solid #e0e0e0; padding-bottom: 4px; }
-                            .text-block { white-space: pre-wrap; border: 1px solid #e0e0e0; border-radius: 6px; padding: 8px 10px; min-height: 32px; font-size: 12px; line-height: 1.6; margin-bottom: 10px; background: #fafafa; }
-                            .sig-row { display: flex; gap: 14px; margin-top: 16px; }
-                            .sig-box { flex: 1; border: 1px solid #267FBA; border-radius: 8px; padding: 12px; }
-                            .sig-box.blue { border-color: #139639; }
-                            .sig-label { font-size: 12px; font-weight: 800; margin-bottom: 6px; }
-                            .sig-label.green { color: #267FBA; }
-                            .sig-label.blue { color: #139639; }
-                            .sig-img { max-width: 200px; max-height: 70px; display: block; }
-                            .sig-placeholder { border: 2px dashed #ccc; border-radius: 6px; min-height: 60px; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 12px; background: #fafafa; }
-                        </style>
-                    </head>
-                    <body>
-                        <div class="page">
-                            <div class="section-card">
-                                <div class="card-header">
-                                    <div>
-                                        <h1>Lets Care All</h1>
-                                        <h2>One to One Supervision Recording Form</h2>
-                                        <div class="sub">${form.formSubType}</div>
-                                    </div>
-                                    <img src="/assets/logo.png" alt="Logo" />
-                                </div>
-                                <div class="card-body">
-                                    <div style="display:flex;gap:14px;flex-wrap:wrap;">
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Supervisee</div><div class="info-value">${d.superviseeName || form.staffName || '-'}</div></div>
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Supervisor</div><div class="info-value">${d.supervisorName || '-'}</div></div>
-                                    </div>
-                                    <div style="display:flex;gap:14px;flex-wrap:wrap;">
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Date</div><div class="info-value">${d.supervisionDate || form.dateOfReview || '-'}</div></div>
-                                        <div style="flex:1;min-width:180px;"><div class="info-label">Frequency</div><div class="info-value">${d.supervisionFrequency || '-'}</div></div>
-                                    </div>
-
-                                    <hr style="border:none;border-top:2px solid #139639;margin:16px 0;" />
-
-                                    ${qaHTML}
-
-                                    <!-- Signatures -->
-                                    <div style="border-top:2px solid #267FBA;padding-top:16px;margin-top:20px;">
-                                        <div class="sig-row">
-                                            <div class="sig-box">
-                                                <div class="sig-label green">Supervisee Signed</div>
-                                                <div class="info-label">Name</div><div class="info-value">${d.superviseeName || form.staffName || ''}</div>
-                                                ${d.superviseeSignature && d.superviseeSignature.startsWith('data:image')
-                                                    ? `<img class="sig-img" src="${d.superviseeSignature}" alt="Sig" />`
-                                                    : '<div class="sig-placeholder">No signature</div>'}
-                                                <div style="margin-top:6px;"><div class="info-label">Date</div><div class="info-value">${d.superviseeSignatureDate || form.careStaffDate || '-'}</div></div>
-                                            </div>
-                                            <div class="sig-box blue">
-                                                <div class="sig-label blue">Supervisor Signed</div>
-                                                <div class="info-label">Name</div><div class="info-value">${d.supervisorName || ''}</div>
-                                                ${d.supervisorSignature && d.supervisorSignature.startsWith('data:image')
-                                                    ? `<img class="sig-img" src="${d.supervisorSignature}" alt="Sig" />`
-                                                    : '<div class="sig-placeholder">No signature</div>'}
-                                                <div style="margin-top:6px;"><div class="info-label">Date</div><div class="info-value">${d.supervisorSignatureDate || form.reviewerDate || '-'}</div></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </body>
-                    </html>
-                `;
-                printWindow.document.write(htmlContent);
-                printWindow.document.close();
-                setTimeout(() => {
-                    printWindow.print();
-                }, 250);
-            } else {
-                // ── Branded Employment Review Download ──
-                const gradeLabel = (g: string) => g === '4' ? 'Excellent' : g === '3' ? 'Good' : g === '2' ? 'Below Average' : g === '1' ? 'Poor' : '';
-                const gradeColor = (g: string) => g === '4' ? '#267FBA' : g === '3' ? '#139639' : g === '2' ? '#F57C00' : g === '1' ? '#C62828' : '#999';
-                const renderGradeCircles = (grade: string) => [1,2,3,4].map(n => {
-                    const sel = grade === String(n);
-                    return `<span style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;margin-right:6px;font-weight:800;font-size:13px;border:${sel ? 'none' : '1.5px solid #ccc'};background:${sel ? gradeColor(String(n)) : '#f5f5f5'};color:${sel ? '#fff' : '#999'};">${n}</span>`;
-                }).join('');
-                const printLayout = getEmploymentReviewLayout(form.formSubType);
-                const thirdMonthStored = printLayout ? unpackThirdMonthDocumentation(form.documentationComments) : null;
-                const printDocumentation = thirdMonthStored ? thirdMonthStored.documentation : (form.documentationComments || '');
-                const printDocLabel = printLayout ? printLayout.docLabel : 'Check that all documentation is complete and add comments here:';
-                const printGradeInstruction = printLayout ? printLayout.instruction : 'For the following areas please grade each section from 1–4 (1 poor, 2 below average, 3 good and 4 excellent)';
-                const printReasonLabel = printLayout ? printLayout.reasonLabel : 'Comments from the reviewer:';
-                const printReasonsLabel = printLayout ? printLayout.reasonsLabel : 'State reasons, and period of review:';
-                const printRecommendLabel = printLayout?.recommendLabel || DEFAULT_RECOMMEND_LABEL;
-                const slotValue = (slot: string) => {
-                    if (slot === 'job') return { grade: form.jobPerformanceGrade || '', comment: form.jobPerformanceReason || '' };
-                    if (slot === 'training') return { grade: form.trainingDevelopmentGrade || '', comment: form.trainingDevelopmentReason || '' };
-                    if (slot === 'communication') return { grade: form.communicationSkillsGrade || '', comment: form.communicationSkillsReason || '' };
-                    if (slot === 'attendance') return { grade: form.attendancePunctualityGrade || '', comment: form.attendancePunctualityReason || '' };
-                    if (slot === 'extra1') return { grade: thirdMonthStored?.extra.familiesGrade || '', comment: thirdMonthStored?.extra.familiesComment || '' };
-                    if (slot === 'extra3') return { grade: thirdMonthStored?.extra.extra3Grade || '', comment: thirdMonthStored?.extra.extra3Comment || '' };
-                    if (slot === 'extra4') return { grade: thirdMonthStored?.extra.extra4Grade || '', comment: thirdMonthStored?.extra.extra4Comment || '' };
-                    return { grade: thirdMonthStored?.extra.timekeepingGrade || '', comment: thirdMonthStored?.extra.timekeepingComment || '' };
-                };
-                const printGrades = printLayout
-                    ? printLayout.grades.map((item) => ({ label: item.label, ...slotValue(item.slot) }))
-                    : [
-                        { label: 'Overall work performance', grade: form.jobPerformanceGrade || '', comment: form.jobPerformanceReason || '' },
-                        { label: 'Progress in training/induction', grade: form.trainingDevelopmentGrade || '', comment: form.trainingDevelopmentReason || '' },
-                        { label: 'Team-working performance', grade: form.communicationSkillsGrade || '', comment: form.communicationSkillsReason || '' },
-                        { label: 'Attendance performance', grade: form.attendancePunctualityGrade || '', comment: form.attendancePunctualityReason || '' },
-                    ];
-                const printGradeHtml = printGrades.map((item) => `
-                    <div class="grade-item">
-                        <div class="grade-item-label">${item.label}</div>
-                        ${renderGradeCircles(item.grade)}
-                        ${item.comment ? `<div style="margin-top:8px;"><div style="font-size:11px;font-weight:700;color:#139639;margin-bottom:4px;">${printReasonLabel}</div><div style="font-size:12px;white-space:pre-wrap;border:1px solid #e0e0e0;border-radius:6px;padding:8px;background:#fafafa;">${item.comment}</div></div>` : ''}
-                    </div>
-                `).join('');
-
-                const htmlContent = `
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                        <title>${form.formSubType} Employment Review - ${form.staffName}</title>
-                        <style>
-                            * { box-sizing: border-box; }
-                            body { font-family: Arial, Helvetica, sans-serif; margin: 0; padding: 0; background: #fff; }
-                            @media print {
-                                body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; }
-                                .page { width: 210mm; min-height: 297mm; margin: 0; padding: 14mm; }
-                            }
-                            .page { max-width: 800px; margin: 0 auto; padding: 30px; }
-                            .form-border { border: 3px solid #267FBA; border-radius: 12px; overflow: hidden; }
-                            .form-header { background: linear-gradient(135deg, #139639 0%, #267FBA 100%); padding: 22px 28px; display: flex; justify-content: space-between; align-items: center; }
-                            .form-header h1 { color: #fff; font-size: 22px; margin: 0; letter-spacing: 2px; text-transform: uppercase; }
-                            .form-header h2 { color: #fff; font-size: 17px; margin: 6px 0 0; font-weight: 800; }
-                            .form-header img { height: 55px; border-radius: 50%; background: #fff; padding: 4px; }
-                            .form-body { padding: 28px; }
-                            .info-box { border: 1px solid #139639; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; }
-                            .info-label { font-size: 11px; font-weight: 700; color: #139639; text-transform: uppercase; margin-bottom: 4px; }
-                            .info-value { font-size: 15px; font-weight: 700; color: #222; }
-                            .info-row { display: flex; gap: 14px; }
-                            .info-row > div { flex: 1; }
-                            .doc-box { border: 1px solid #267FBA; border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; background: #f8fdf8; }
-                            .doc-label { font-size: 11px; font-weight: 700; color: #267FBA; text-transform: uppercase; margin-bottom: 6px; }
-                            .grade-instruction { background: linear-gradient(135deg, #e3f0f8 0%, #e6f5eb 100%); border: 1px solid #b8d4ea; border-radius: 8px; padding: 10px 14px; text-align: center; font-size: 13px; font-weight: 700; color: #139639; margin-bottom: 16px; }
-                            .grade-row { display: flex; gap: 14px; margin-bottom: 14px; }
-                            .grade-item { flex: 1; border: 1px solid #139639; border-radius: 8px; padding: 12px 14px; }
-                            .grade-item-label { font-size: 13px; font-weight: 700; color: #333; margin-bottom: 8px; }
-                            .recommend-box { border: 2px solid #139639; border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
-                            .recommend-box.yes { border-color: #267FBA; background: #f1f8f1; }
-                            .recommend-box.no { border-color: #C62828; background: #fff5f5; }
-                            .recommend-badge { display: inline-block; padding: 6px 18px; border-radius: 6px; font-weight: 800; font-size: 14px; color: #fff; }
-                            .sig-row { display: flex; gap: 14px; margin-top: 16px; }
-                            .sig-box { flex: 1; border: 1px solid #267FBA; border-radius: 8px; padding: 14px; }
-                            .sig-box.reviewer { border-color: #139639; }
-                            .sig-label { font-size: 13px; font-weight: 800; margin-bottom: 8px; }
-                            .sig-label.staff { color: #267FBA; }
-                            .sig-label.reviewer { color: #139639; }
-                            .sig-img { max-width: 200px; max-height: 80px; display: block; }
-                            .sig-placeholder { border: 2px dashed #ccc; border-radius: 6px; min-height: 70px; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 13px; background: #fafafa; }
-                            .sig-date { font-size: 11px; color: #888; margin-top: 6px; }
-                            hr.green { border: none; border-top: 2px solid #267FBA; margin: 18px 0; }
-                            hr.blue { border: none; border-top: 2px solid #139639; margin: 18px 0; }
-                        </style>
-                    </head>
-                    <body>
-                        <div class="page">
-                            <div class="form-border">
-                                <div class="form-header">
-                                    <div>
-                                        <h1>Lets Care All</h1>
-                                        <h2>${form.formSubType} Employment Review</h2>
-                                    </div>
-                                    <img src="/assets/logo.png" alt="Logo" />
-                                </div>
-                                <div class="form-body">
-                                    <div class="info-row">
-                                        <div class="info-box"><div class="info-label">Staff Name</div><div class="info-value">${form.staffName || '-'}</div></div>
-                                        <div class="info-box"><div class="info-label">Start Date</div><div class="info-value">${form.startDate ? new Date(form.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</div></div>
-                                    </div>
-                                    <div class="info-box"><div class="info-label">Date of Review</div><div class="info-value">${form.dateOfReview ? new Date(form.dateOfReview).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '-'}</div></div>
-
-                                    ${printDocumentation && !printDocumentation.startsWith('{') ? `
-                                        <div class="doc-box">
-                                            <div class="doc-label">${printDocLabel}</div>
-                                            <div style="font-size:13px;white-space:pre-wrap;line-height:1.7;">${printDocumentation}</div>
-                                        </div>
-                                    ` : ''}
-
-                                    <div class="grade-instruction">${printGradeInstruction}</div>
-
-                                    <div class="grade-row" style="flex-wrap:wrap;">
-                                        ${printGradeHtml}
-                                    </div>
-
-                                    <hr class="green" />
-
-                                    <div class="recommend-box ${form.recommendedForReview === 'YES' ? 'yes' : form.recommendedForReview === 'NO' ? 'no' : ''}">
-                                        <div style="font-size:13px;font-weight:800;color:#333;margin-bottom:8px;">${printRecommendLabel}</div>
-                                        <span class="recommend-badge" style="background:${form.recommendedForReview === 'YES' ? '#267FBA' : form.recommendedForReview === 'NO' ? '#C62828' : '#999'};">${form.recommendedForReview || 'Not specified'}</span>
-                                        ${form.reviewReasons ? `
-                                            <div style="margin-top:12px;padding:10px;background:rgba(255,255,255,0.8);border-radius:6px;border-left:3px solid #139639;">
-                                                <div style="font-size:11px;font-weight:700;color:#139639;margin-bottom:4px;">${printReasonsLabel}</div>
-                                                <div style="font-size:13px;white-space:pre-wrap;">${form.reviewReasons}</div>
-                                            </div>
-                                        ` : ''}
-                                    </div>
-
-                                    <hr class="blue" />
-
-                                    <div class="sig-row">
-                                        <div class="sig-box">
-                                            <div class="sig-label staff">Sign and Date (Care Staff)</div>
-                                            ${form.careStaffSignature && form.careStaffSignature.startsWith('data:image')
-                                                ? `<img class="sig-img" src="${form.careStaffSignature}" alt="Care Staff Signature" />`
-                                                : '<div class="sig-placeholder">No signature</div>'}
-                                            ${form.careStaffDate ? `<div class="sig-date">${new Date(form.careStaffDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</div>` : ''}
-                                        </div>
-                                        <div class="sig-box reviewer">
-                                            <div class="sig-label reviewer">Sign and Date (Reviewer)</div>
-                                            ${form.reviewerSignature && form.reviewerSignature.startsWith('data:image')
-                                                ? `<img class="sig-img" src="${form.reviewerSignature}" alt="Reviewer Signature" />`
-                                                : '<div class="sig-placeholder">No signature</div>'}
-                                            ${form.reviewerDate ? `<div class="sig-date">${new Date(form.reviewerDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</div>` : ''}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </body>
-                    </html>
-                `;
-                printWindow.document.write(htmlContent);
-                printWindow.document.close();
-                setTimeout(() => {
-                    printWindow.print();
-                }, 250);
-            }
-        }
+        if (!printWindow) return;
+        printWindow.document.write(buildReviewFormDocumentHtml(form));
+        printWindow.document.close();
+        setTimeout(() => printWindow.print(), 250);
     };
+
+    const openReviewDocument = (form: any) => {
+        setReviewDocumentHtml(buildReviewFormDocumentHtml(form));
+    };
+
 
     const handleSaveProfile = async (profileOverride?: any): Promise<boolean> => {
         setSaveLoading(true);
@@ -2681,6 +1937,15 @@ export const StaffProfilePage = () => {
 
     const staffName = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || profile.firstName || 'Staff';
     const staffRole = profile.department || 'Care Staff';
+    const resetTargetUserId =
+        profile.user && typeof profile.user.id === 'string' ? profile.user.id : (id ?? '');
+    const resetTargetEmail =
+        profile.user && typeof profile.user.email === 'string' ? profile.user.email : '';
+    const viewingOwnProfile =
+        id === 'me' ||
+        window.location.pathname.includes('/me') ||
+        resetTargetUserId === localStorage.getItem('userId');
+    const showResetPassword = canManage && !viewingOwnProfile && resetTargetUserId.length > 0;
 
     return (
         <Box p={{ base: 'md', sm: 'lg', md: 'xl' }} bg="#F8F9FA" style={{ minHeight: '100%', width: '100%', overflowX: 'hidden', paddingBottom: 32 }}>
@@ -2777,7 +2042,8 @@ export const StaffProfilePage = () => {
                         borderRadius: '50%'
                     }} />
 
-                    <Group gap={40} align="center" style={{ position: 'relative', zIndex: 1 }}>
+                    <Group gap={40} align="center" justify="space-between" wrap="wrap" style={{ position: 'relative', zIndex: 1 }}>
+                        <Group gap={40} align="center">
                         <Box style={{ position: 'relative' }}>
                             <Avatar
                                 size={96}
@@ -2816,7 +2082,7 @@ export const StaffProfilePage = () => {
                                             
                                             // Determine target ID: if viewing own profile, use profile.user?.id, otherwise use id
                                             const targetId = (id === 'me' || window.location.pathname.includes('/me')) ? profile.user?.id : id;
-                                            const uploadRes = await axios.post(`/api/v1/staff/${targetId}/profile-picture`, formData, {
+                                            await axios.post(`/api/v1/staff/${targetId}/profile-picture`, formData, {
                                                 headers: {
                                                     Authorization: `Bearer ${token}`,
                                                     'Content-Type': 'multipart/form-data'
@@ -2829,7 +2095,7 @@ export const StaffProfilePage = () => {
                                                 color: '#267FBA'
                                             });
                                             
-                                            // Refresh profile data
+                                            // Refresh profile data — new profilePicture key triggers the avatar effect.
                                             let endpoint = '';
                                             if (window.location.pathname.includes('/me') || !id) {
                                                 endpoint = '/api/v1/staff/me';
@@ -2840,44 +2106,6 @@ export const StaffProfilePage = () => {
                                                 headers: { Authorization: `Bearer ${token}` }
                                             });
                                             setProfile(profileRes.data);
-                                            
-                                            // Reload profile picture as blob (always use new version from upload)
-                                            if (targetId) {
-                                                try {
-                                                    if (profilePictureUrlRef.current) {
-                                                        URL.revokeObjectURL(profilePictureUrlRef.current);
-                                                        profilePictureUrlRef.current = null;
-                                                    }
-                                                    const version =
-                                                        uploadRes.data?.version ||
-                                                        (typeof profileRes.data?.profilePicture === 'string'
-                                                            ? String(profileRes.data.profilePicture).split('/').pop()
-                                                            : null) ||
-                                                        String(Date.now());
-                                                    const imageResponse = await axios.get(
-                                                        `/api/v1/staff/${targetId}/profile-picture?v=${encodeURIComponent(version)}`,
-                                                        {
-                                                            headers: {
-                                                                Authorization: `Bearer ${token}`,
-                                                                'Cache-Control': 'no-cache',
-                                                                Pragma: 'no-cache',
-                                                            },
-                                                            responseType: 'blob'
-                                                        },
-                                                    );
-                                                    const blob = imageResponse.data as Blob;
-                                                    if (blob && blob.size > 0) {
-                                                        const blobUrl = URL.createObjectURL(blob);
-                                                        profilePictureUrlRef.current = blobUrl;
-                                                        setProfilePictureUrl(blobUrl);
-                                                    } else {
-                                                        setProfilePictureUrl(null);
-                                                    }
-                                                } catch (error) {
-                                                    console.error('Failed to reload profile picture:', error);
-                                                    setProfilePictureUrl(null);
-                                                }
-                                            }
                                         } catch (error: any) {
                                             notifications.show({
                                                 title: 'Error',
@@ -2985,8 +2213,28 @@ export const StaffProfilePage = () => {
                                 </Group>
                             </Group>
                         </Stack>
+                        </Group>
+                        {showResetPassword && (
+                            <Button
+                                variant="white"
+                                color="red"
+                                leftSection={<Lock size={16} />}
+                                onClick={() => setResetPasswordOpen(true)}
+                            >
+                                Reset Password
+                            </Button>
+                        )}
                     </Group>
                 </Paper>
+                {showResetPassword && (
+                    <ResetPasswordModal
+                        opened={resetPasswordOpen}
+                        onClose={() => setResetPasswordOpen(false)}
+                        userId={resetTargetUserId}
+                        fullName={staffName}
+                        email={resetTargetEmail}
+                    />
+                )}
 
                 <Tabs value={activeTab} onChange={setActiveTab} variant="pills" radius="xl" keepMounted={false} styles={{
                     tab: {
@@ -4019,6 +3267,7 @@ export const StaffProfilePage = () => {
                                             onDelete={handleReviewFormDelete}
                                             onDownload={handleReviewFormDownload}
                                             onView={handleReviewFormView}
+                                            onDocumentView={openReviewDocument}
                                             isAdmin={isAdmin}
                                             canDelete={canManage}
                                         />
@@ -4155,6 +3404,7 @@ export const StaffProfilePage = () => {
                                             onDelete={handleReviewFormDelete}
                                             onDownload={handleReviewFormDownload}
                                             onView={handleReviewFormView}
+                                            onDocumentView={openReviewDocument}
                                             isAdmin={isAdmin}
                                             canDelete={canManage}
                                         />
@@ -4224,6 +3474,7 @@ export const StaffProfilePage = () => {
                                             onDelete={handleReviewFormDelete}
                                             onDownload={handleReviewFormDownload}
                                             onView={handleReviewFormView}
+                                            onDocumentView={openReviewDocument}
                                             isAdmin={isAdmin}
                                             canDelete={canManage}
                                         />
@@ -4619,8 +3870,8 @@ export const StaffProfilePage = () => {
             >
                 <Stack gap="md">
                     <TextInput
-                        label="Full Name"
-                        placeholder="Enter reference's full name"
+                        label="Referee's Name"
+                        placeholder="Enter referee's full name"
                         value={referenceFormData.name}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, name: e.target.value })}
                         required
@@ -4642,8 +3893,8 @@ export const StaffProfilePage = () => {
                         required
                     />
                     <TextInput
-                        label="Email Address"
-                        placeholder="reference@example.com"
+                        label="Referee's Email"
+                        placeholder="referee@example.com"
                         type="email"
                         value={referenceFormData.email}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}
@@ -4775,8 +4026,8 @@ export const StaffProfilePage = () => {
             >
                 <Stack gap="md">
                     <TextInput
-                        label="Full Name"
-                        placeholder="Enter reference's full name"
+                        label="Referee's Name"
+                        placeholder="Enter referee's full name"
                         value={referenceFormData.name}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, name: e.target.value })}
                         required
@@ -4790,8 +4041,8 @@ export const StaffProfilePage = () => {
                         required
                     />
                     <TextInput
-                        label="Email Address"
-                        placeholder="reference@example.com"
+                        label="Referee's Email"
+                        placeholder="referee@example.com"
                         type="email"
                         value={referenceFormData.email}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}
@@ -4916,9 +4167,8 @@ export const StaffProfilePage = () => {
                 fullScreen
                 radius={0}
                 transitionProps={{ transition: 'fade', duration: 200 }}
-                styles={{ header: { display: 'none' }, body: { padding: 0 } }}
+                styles={fullScreenFormModalStyles}
             >
-                <ScrollArea h="calc(100dvh - 180px)" p="md">
                     <Box
                         style={{
                             position: 'sticky',
@@ -5055,38 +4305,48 @@ export const StaffProfilePage = () => {
                                                 <Text fw={700} size="sm" c="#267FBA" mb={4}>Supervisee Signed</Text>
                                                 <TextInput label="Name" size="sm" mb="xs" value={reviewFormData.superviseeName} readOnly />
                                                 {!isAdmin ? (
-                                                    <>
-                                                        <SignaturePad
-                                                            label={reviewFormData.superviseeSignature ? 'Your Signature' : '✍️ Click here to add your signature'}
-                                                            value={reviewFormData.superviseeSignature}
-                                                            onChange={async (sig: string) => {
-                                                                const today = new Date().toISOString().split('T')[0];
-                                                                setReviewFormData(p => ({ ...p, superviseeSignature: sig, superviseeSignatureDate: today }));
-                                                                try {
-                                                                    const token = localStorage.getItem('token');
-                                                                    await axios.put(
-                                                                        `/api/v1/staff/review-forms/${editingReviewFormId}`,
-                                                                        { careStaffSignature: sig, careStaffDate: today },
-                                                                        { headers: { Authorization: `Bearer ${token}` } }
-                                                                    );
-                                                                    notifications.show({ title: 'Signed', message: 'Your signature has been saved.', color: '#267FBA' });
-                                                                    const targetUserId = profile?.user?.id || profile?.id || id;
-                                                                    const reviewFormsRes = await axios.get(`/api/v1/staff/${targetUserId}/review-forms`, { headers: { Authorization: `Bearer ${token}` } });
-                                                                    setReviewForms(reviewFormsRes.data);
-                                                                } catch (err) {
-                                                                    notifications.show({ title: 'Error', message: 'Failed to save signature.', color: 'red' });
-                                                                }
-                                                            }} />
-                                                        {!reviewFormData.superviseeSignature && (
-                                                            <Text size="xs" c="#267FBA" fw={600} mt={4} ta="center">👆 Tap above to open the signature pad</Text>
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    <SignaturePad label="Supervisee Signature" value={reviewFormData.superviseeSignature}
-                                                        onChange={(sig: string) => {
+                                                    <ElectronicSignatureField
+                                                        value={reviewFormData.superviseeSignature}
+                                                        onChange={(name) => {
                                                             const today = new Date().toISOString().split('T')[0];
-                                                            setReviewFormData(p => ({ ...p, superviseeSignature: sig, superviseeSignatureDate: today }));
-                                                        }} />
+                                                            setReviewFormData(p => ({
+                                                                ...p,
+                                                                superviseeSignature: name,
+                                                                superviseeSignatureDate: p.superviseeSignatureDate || today,
+                                                            }));
+                                                        }}
+                                                        onBlur={async (name) => {
+                                                            const trimmed = name.trim();
+                                                            if (!trimmed || isDrawnSignature(name)) return;
+                                                            const today = reviewFormData.superviseeSignatureDate || new Date().toISOString().split('T')[0];
+                                                            try {
+                                                                const token = localStorage.getItem('token');
+                                                                await axios.put(
+                                                                    `/api/v1/staff/review-forms/${editingReviewFormId}`,
+                                                                    { careStaffSignature: trimmed, careStaffDate: today },
+                                                                    { headers: { Authorization: `Bearer ${token}` } }
+                                                                );
+                                                                notifications.show({ title: 'Signed', message: 'Your signature has been saved.', color: '#267FBA' });
+                                                                const targetUserId = profile?.user?.id || profile?.id || id;
+                                                                const reviewFormsRes = await axios.get(`/api/v1/staff/${targetUserId}/review-forms`, { headers: { Authorization: `Bearer ${token}` } });
+                                                                setReviewForms(reviewFormsRes.data);
+                                                            } catch (err) {
+                                                                notifications.show({ title: 'Error', message: 'Failed to save signature.', color: 'red' });
+                                                            }
+                                                        }}
+                                                    />
+                                                ) : (
+                                                    <ElectronicSignatureField
+                                                        value={reviewFormData.superviseeSignature}
+                                                        onChange={(name) => {
+                                                            const today = new Date().toISOString().split('T')[0];
+                                                            setReviewFormData(p => ({
+                                                                ...p,
+                                                                superviseeSignature: name,
+                                                                superviseeSignatureDate: p.superviseeSignatureDate || today,
+                                                            }));
+                                                        }}
+                                                    />
                                                 )}
                                                 <TextInput label="Date" type="date" size="sm" mt="xs" value={reviewFormData.superviseeSignatureDate}
                                                     readOnly={isViewMode && !isAdmin}
@@ -5096,14 +4356,14 @@ export const StaffProfilePage = () => {
                                                 <Text fw={700} size="sm" c="#139639" mb={4}>Supervisor Signed</Text>
                                                 <TextInput label="Name" size="sm" mb="xs" value={reviewFormData.supervisorName} readOnly />
                                                 {isAdmin ? (
-                                                    <SignaturePad label="Supervisor Signature" value={reviewFormData.supervisorSignature}
-                                                        onChange={(sig: string) => setReviewFormData(p => ({ ...p, supervisorSignature: sig }))} />
+                                                    <ElectronicSignatureField
+                                                        value={reviewFormData.supervisorSignature}
+                                                        onChange={(name) => setReviewFormData(p => ({ ...p, supervisorSignature: name }))}
+                                                    />
                                                 ) : (
                                                     <>
                                                         {reviewFormData.supervisorSignature ? (
-                                                            <Paper withBorder p="xs" style={{ display: 'inline-block' }}>
-                                                                <img src={reviewFormData.supervisorSignature} alt="Supervisor Signature" style={{ maxWidth: '200px', maxHeight: '80px', display: 'block' }} />
-                                                            </Paper>
+                                                            <ElectronicSignatureField value={reviewFormData.supervisorSignature} readOnly />
                                                         ) : (
                                                             <Paper withBorder p="md" style={{ textAlign: 'center', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f5f5f5' }}>
                                                                 <Text size="sm" c="dimmed">Awaiting supervisor signature</Text>
@@ -5214,7 +4474,6 @@ export const StaffProfilePage = () => {
                             )}
                         </Group>
                     </Box>
-                </ScrollArea>
             </Modal>
 
             <Modal
@@ -5223,9 +4482,8 @@ export const StaffProfilePage = () => {
                 title={null}
                 fullScreen
                 radius={0}
-                styles={{ header: { display: 'none' }, body: { padding: 0 } }}
+                styles={fullScreenFormModalStyles}
             >
-                <ScrollArea h="calc(100dvh - 40px)" p="md">
                     <Box style={{ position: 'sticky', top: 0, zIndex: 100, background: 'white', borderBottom: '1px solid #e9ecef', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                         <Text fw={700} size="lg">{reviewFormSubType === 'Appraisal Form 4 Self Review' ? 'Annual Appraisal Performance Form 4 - Self Review' : 'Annual Appraisal Performance Form 3 - Self Review'}</Text>
                         <ActionIcon variant="subtle" color="gray" size="lg" onClick={() => { setSelfReviewModal(false); setIsViewMode(false); setEditingAppraisalFormId(null); }}><X size={20} /></ActionIcon>
@@ -5296,7 +4554,11 @@ export const StaffProfilePage = () => {
                                         </>
                                     );
                                 })()}
-                                <SignaturePad label="Signed (Electronic Signature)" value={selfReviewData.signature} onChange={(sig: string) => setSelfReviewData(p => ({ ...p, signature: sig, signatureDate: p.signatureDate || new Date().toISOString().split('T')[0] }))} />
+                                <ElectronicSignatureField
+                                    value={selfReviewData.signature}
+                                    readOnly={isViewMode && !isAdmin}
+                                    onChange={(name) => setSelfReviewData(p => ({ ...p, signature: name, signatureDate: p.signatureDate || new Date().toISOString().split('T')[0] }))}
+                                />
                                 <TextInput label="Date" type="date" mt="xs" maw={280} value={selfReviewData.signatureDate} onChange={e => setSelfReviewData(p => ({ ...p, signatureDate: e.target.value }))} />
                             </Box>
                         </Paper>
@@ -5338,7 +4600,6 @@ export const StaffProfilePage = () => {
                             }}>Save</Button>
                         </Group>
                     </Box>
-                </ScrollArea>
             </Modal>
 
             <Modal
@@ -5347,9 +4608,8 @@ export const StaffProfilePage = () => {
                 title={null}
                 fullScreen
                 radius={0}
-                styles={{ header: { display: 'none' }, body: { padding: 0 } }}
+                styles={fullScreenFormModalStyles}
             >
-                <ScrollArea h="calc(100dvh - 40px)" p="md">
                     <Box style={{ position: 'sticky', top: 0, zIndex: 100, background: 'white', borderBottom: '1px solid #e9ecef', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
                         <Text fw={700} size="lg">{reviewFormSubType === 'Appraisal Form 4' ? 'Annual Appraisal Performance Form 4 - Objectives' : 'Annual Appraisal Performance Form 3 - Objectives'}</Text>
                         <ActionIcon variant="subtle" color="gray" size="lg" onClick={() => { setForm3Modal(false); setIsViewMode(false); setEditingAppraisalFormId(null); }}><X size={20} /></ActionIcon>
@@ -5383,11 +4643,11 @@ export const StaffProfilePage = () => {
                                 )}
                                 <SimpleGrid cols={{ base: 1, sm: 2 }} mb="lg">
                                     <Box>
-                                        <SignaturePad label="Employee (Electronic Signature)" value={form3Data.employeeSignature} onChange={(sig: string) => setForm3Data(p => ({ ...p, employeeSignature: sig, employeeDate: p.employeeDate || new Date().toISOString().split('T')[0] }))} />
+                                        <ElectronicSignatureField value={form3Data.employeeSignature} readOnly={isViewMode && !isAdmin} onChange={(name) => setForm3Data(p => ({ ...p, employeeSignature: name, employeeDate: p.employeeDate || new Date().toISOString().split('T')[0] }))} />
                                         <TextInput label="Date" type="date" mt="xs" value={form3Data.employeeDate} onChange={e => setForm3Data(p => ({ ...p, employeeDate: e.target.value }))} />
                                     </Box>
                                     <Box>
-                                        <SignaturePad label="Appraiser (Electronic Signature)" value={form3Data.appraiserSignature} onChange={(sig: string) => setForm3Data(p => ({ ...p, appraiserSignature: sig, appraiserDate: p.appraiserDate || new Date().toISOString().split('T')[0] }))} />
+                                        <ElectronicSignatureField value={form3Data.appraiserSignature} readOnly={isViewMode && !isAdmin} onChange={(name) => setForm3Data(p => ({ ...p, appraiserSignature: name, appraiserDate: p.appraiserDate || new Date().toISOString().split('T')[0] }))} />
                                         <TextInput label="Date" type="date" mt="xs" value={form3Data.appraiserDate} onChange={e => setForm3Data(p => ({ ...p, appraiserDate: e.target.value }))} />
                                     </Box>
                                 </SimpleGrid>
@@ -5468,7 +4728,6 @@ export const StaffProfilePage = () => {
                             }}>Save</Button>
                         </Group>
                     </Box>
-                </ScrollArea>
             </Modal>
 
             {/* ═══════ 1st / 2nd Year Appraisal Form Modal ═══════ */}
@@ -5483,9 +4742,8 @@ export const StaffProfilePage = () => {
                 fullScreen
                 radius={0}
                 transitionProps={{ transition: 'fade', duration: 200 }}
-                styles={{ header: { display: 'none' }, body: { padding: 0 } }}
+                styles={fullScreenFormModalStyles}
             >
-                <ScrollArea h="calc(100dvh - 180px)" p="md">
                     <Box
                         style={{
                             position: 'sticky',
@@ -5962,56 +5220,61 @@ export const StaffProfilePage = () => {
                                         <Paper withBorder p="md" radius="md" style={{ borderColor: '#267FBA', background: !isAdmin ? '#f0fff4' : 'white' }}>
                                             <Text fw={700} size="sm" c="#267FBA" mb="xs">Signature (Appraisee)</Text>
                                             {!isAdmin ? (
-                                                <>
-                                                    <SignaturePad
-                                                        label={firstYearAppraisalData.appraiseeSignature ? 'Your Signature' : '✍️ Click here to add your signature'}
-                                                        value={firstYearAppraisalData.appraiseeSignature}
-                                                        onChange={async (sig: string) => {
-                                                            setFirstYearAppraisalData(p => ({ ...p, appraiseeSignature: sig }));
-                                                            try {
-                                                                const token = localStorage.getItem('token');
-                                                                const today = new Date().toISOString().split('T')[0];
-                                                                await axios.put(
-                                                                    `/api/v1/staff/review-forms/${editingAppraisalFormId}`,
-                                                                    { careStaffSignature: sig, careStaffDate: today },
-                                                                    { headers: { Authorization: `Bearer ${token}` } }
-                                                                );
-                                                                setFirstYearAppraisalData(p => ({ ...p, signatureDate: today }));
-                                                                notifications.show({ title: 'Signed', message: 'Your signature has been saved.', color: '#267FBA' });
-                                                                const targetUserId = profile?.user?.id || profile?.id || id;
-                                                                const reviewFormsRes = await axios.get(`/api/v1/staff/${targetUserId}/review-forms`, { headers: { Authorization: `Bearer ${token}` } });
-                                                                setReviewForms(reviewFormsRes.data);
-                                                            } catch (err) {
-                                                                notifications.show({ title: 'Error', message: 'Failed to save signature.', color: 'red' });
-                                                            }
-                                                        }}
-                                                    />
-                                                    {!firstYearAppraisalData.appraiseeSignature && (
-                                                        <Text size="xs" c="#267FBA" fw={600} mt={4} ta="center">👆 Tap above to open the signature pad</Text>
-                                                    )}
-                                                </>
-                                            ) : (
-                                                <SignaturePad
-                                                    label="Appraisee Signature"
+                                                <ElectronicSignatureField
                                                     value={firstYearAppraisalData.appraiseeSignature}
-                                                    onChange={(sig: string) => setFirstYearAppraisalData(p => ({ ...p, appraiseeSignature: sig }))}
+                                                    onChange={(name) => {
+                                                        const today = new Date().toISOString().split('T')[0];
+                                                        setFirstYearAppraisalData(p => ({
+                                                            ...p,
+                                                            appraiseeSignature: name,
+                                                            signatureDate: p.signatureDate || today,
+                                                        }));
+                                                    }}
+                                                    onBlur={async (name) => {
+                                                        const trimmed = name.trim();
+                                                        if (!trimmed || isDrawnSignature(name)) return;
+                                                        const today = firstYearAppraisalData.signatureDate || new Date().toISOString().split('T')[0];
+                                                        try {
+                                                            const token = localStorage.getItem('token');
+                                                            await axios.put(
+                                                                `/api/v1/staff/review-forms/${editingAppraisalFormId}`,
+                                                                { careStaffSignature: trimmed, careStaffDate: today },
+                                                                { headers: { Authorization: `Bearer ${token}` } }
+                                                            );
+                                                            notifications.show({ title: 'Signed', message: 'Your signature has been saved.', color: '#267FBA' });
+                                                            const targetUserId = profile?.user?.id || profile?.id || id;
+                                                            const reviewFormsRes = await axios.get(`/api/v1/staff/${targetUserId}/review-forms`, { headers: { Authorization: `Bearer ${token}` } });
+                                                            setReviewForms(reviewFormsRes.data);
+                                                        } catch (err) {
+                                                            notifications.show({ title: 'Error', message: 'Failed to save signature.', color: 'red' });
+                                                        }
+                                                    }}
+                                                />
+                                            ) : (
+                                                <ElectronicSignatureField
+                                                    value={firstYearAppraisalData.appraiseeSignature}
+                                                    onChange={(name) => {
+                                                        const today = new Date().toISOString().split('T')[0];
+                                                        setFirstYearAppraisalData(p => ({
+                                                            ...p,
+                                                            appraiseeSignature: name,
+                                                            signatureDate: p.signatureDate || today,
+                                                        }));
+                                                    }}
                                                 />
                                             )}
                                         </Paper>
                                         <Paper withBorder p="md" radius="md" style={{ borderColor: '#139639' }}>
                                             <Text fw={700} size="sm" c="#139639" mb="xs">Signature (Appraiser)</Text>
                                             {isAdmin ? (
-                                                <SignaturePad
-                                                    label="Appraiser Signature"
+                                                <ElectronicSignatureField
                                                     value={firstYearAppraisalData.appraiserSignature}
-                                                    onChange={(sig: string) => setFirstYearAppraisalData(p => ({ ...p, appraiserSignature: sig }))}
+                                                    onChange={(name) => setFirstYearAppraisalData(p => ({ ...p, appraiserSignature: name }))}
                                                 />
                                             ) : (
                                                 <>
                                                     {firstYearAppraisalData.appraiserSignature ? (
-                                                        <Paper withBorder p="xs" style={{ display: 'inline-block' }}>
-                                                            <img src={firstYearAppraisalData.appraiserSignature} alt="Appraiser Signature" style={{ maxWidth: '200px', maxHeight: '80px', display: 'block' }} />
-                                                        </Paper>
+                                                        <ElectronicSignatureField value={firstYearAppraisalData.appraiserSignature} readOnly />
                                                     ) : (
                                                         <Paper withBorder p="md" style={{ textAlign: 'center', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f5f5f5' }}>
                                                             <Text size="sm" c="dimmed">Awaiting appraiser signature</Text>
@@ -6170,7 +5433,6 @@ export const StaffProfilePage = () => {
                             )}
                         </Group>
                     </Box>
-                </ScrollArea>
             </Modal>
 
             {/* Review/Appraisal/Supervision Form Modal */}
@@ -6205,20 +5467,29 @@ export const StaffProfilePage = () => {
                 centered={reviewFormType === 'appraisal'}
                 radius={reviewFormType === 'review' || reviewFormType === 'supervision' ? 0 : 'md'}
                 transitionProps={reviewFormType === 'review' || reviewFormType === 'supervision' ? { transition: 'fade', duration: 200 } : undefined}
-                styles={{
-                    header: reviewFormType === 'review' || reviewFormType === 'supervision' ? { display: 'none' } : undefined,
-                    content: reviewFormType === 'appraisal' && isViewMode ? {
-                        background: 'linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%)',
-                    } : {},
-                    body: reviewFormType === 'review' || reviewFormType === 'supervision' ? { padding: 0 } : (isViewMode ? {
-                        padding: 0,
-                        maxHeight: '80vh',
-                        overflow: 'hidden',
-                    } : {}),
-                }}
+                styles={
+                    reviewFormType === 'review' || reviewFormType === 'supervision'
+                        ? fullScreenFormModalStyles
+                        : {
+                            content: {
+                                maxHeight: '90dvh',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                overflow: 'hidden',
+                                ...(isViewMode ? { background: 'linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%)' } : {}),
+                            },
+                            body: {
+                                flex: 1,
+                                minHeight: 0,
+                                maxHeight: 'calc(90dvh - 72px)',
+                                overflowY: 'auto',
+                                paddingBottom: 48,
+                            },
+                        }
+                }
             >
                 {isViewMode ? (
-                    <ScrollArea h={reviewFormType === 'review' || reviewFormType === 'supervision' ? 'calc(100dvh - 180px)' : 'calc(80vh - 120px)'} type="scroll" p={reviewFormType === 'review' || reviewFormType === 'supervision' ? 'md' : undefined}>
+                    <>
                         {(reviewFormType === 'review' || reviewFormType === 'supervision') && (
                             <Box
                                 style={{
@@ -6371,40 +5642,46 @@ export const StaffProfilePage = () => {
                                         <Box p="md" style={{ border: '2px solid #267FBA', borderRadius: '8px', background: !isAdmin ? '#f0fff4' : 'white' }}>
                                             <Text size="sm" fw={800} c="#267FBA" mb={8}>Sign and Date (Care Staff)</Text>
                                             {!isAdmin ? (
-                                                <>
-                                                    <SignaturePad
-                                                        label={reviewFormData.careStaffSignature ? 'Your Signature' : '✍️ Click here to add your signature'}
-                                                        value={reviewFormData.careStaffSignature}
-                                                        onChange={async (dataURL) => {
-                                                            const today = new Date().toISOString().split('T')[0];
-                                                            setReviewFormData({ ...reviewFormData, careStaffSignature: dataURL, careStaffDate: today });
-                                                            try {
-                                                                const token = localStorage.getItem('token');
-                                                                await axios.put(
-                                                                    `/api/v1/staff/review-forms/${editingReviewFormId}`,
-                                                                    { careStaffSignature: dataURL, careStaffDate: today },
-                                                                    { headers: { Authorization: `Bearer ${token}` } }
-                                                                );
-                                                                notifications.show({ title: 'Signed', message: 'Your signature has been saved.', color: '#267FBA' });
-                                                                const targetUserId = profile?.user?.id || profile?.id || id;
-                                                                const reviewFormsRes = await axios.get(`/api/v1/staff/${targetUserId}/review-forms`, { headers: { Authorization: `Bearer ${token}` } });
-                                                                setReviewForms(reviewFormsRes.data);
-                                                            } catch (err) {
-                                                                notifications.show({ title: 'Error', message: 'Failed to save signature.', color: 'red' });
-                                                            }
-                                                        }}
-                                                    />
-                                                    {!reviewFormData.careStaffSignature && (
-                                                        <Text size="xs" c="#267FBA" fw={600} mt={4} ta="center">👆 Tap above to open the signature pad</Text>
-                                                    )}
-                                                </>
-                                            ) : (
-                                                <SignaturePad
-                                                    label="Care Staff Signature"
+                                                <ElectronicSignatureField
                                                     value={reviewFormData.careStaffSignature}
-                                                    onChange={(dataURL) => {
+                                                    onChange={(name) => {
                                                         const today = new Date().toISOString().split('T')[0];
-                                                        setReviewFormData({ ...reviewFormData, careStaffSignature: dataURL, careStaffDate: today });
+                                                        setReviewFormData({
+                                                            ...reviewFormData,
+                                                            careStaffSignature: name,
+                                                            careStaffDate: reviewFormData.careStaffDate || today,
+                                                        });
+                                                    }}
+                                                    onBlur={async (name) => {
+                                                        const trimmed = name.trim();
+                                                        if (!trimmed || isDrawnSignature(name)) return;
+                                                        const today = reviewFormData.careStaffDate || new Date().toISOString().split('T')[0];
+                                                        try {
+                                                            const token = localStorage.getItem('token');
+                                                            await axios.put(
+                                                                `/api/v1/staff/review-forms/${editingReviewFormId}`,
+                                                                { careStaffSignature: trimmed, careStaffDate: today },
+                                                                { headers: { Authorization: `Bearer ${token}` } }
+                                                            );
+                                                            notifications.show({ title: 'Signed', message: 'Your signature has been saved.', color: '#267FBA' });
+                                                            const targetUserId = profile?.user?.id || profile?.id || id;
+                                                            const reviewFormsRes = await axios.get(`/api/v1/staff/${targetUserId}/review-forms`, { headers: { Authorization: `Bearer ${token}` } });
+                                                            setReviewForms(reviewFormsRes.data);
+                                                        } catch (err) {
+                                                            notifications.show({ title: 'Error', message: 'Failed to save signature.', color: 'red' });
+                                                        }
+                                                    }}
+                                                />
+                                            ) : (
+                                                <ElectronicSignatureField
+                                                    value={reviewFormData.careStaffSignature}
+                                                    onChange={(name) => {
+                                                        const today = new Date().toISOString().split('T')[0];
+                                                        setReviewFormData({
+                                                            ...reviewFormData,
+                                                            careStaffSignature: name,
+                                                            careStaffDate: reviewFormData.careStaffDate || today,
+                                                        });
                                                     }}
                                                 />
                                             )}
@@ -6418,20 +5695,21 @@ export const StaffProfilePage = () => {
                                         <Box p="md" style={{ border: '1px solid #139639', borderRadius: '8px' }}>
                                             <Text size="sm" fw={800} c="#139639" mb={8}>Sign and Date (Reviewer)</Text>
                                             {isAdmin ? (
-                                                <SignaturePad
-                                                    label="Reviewer Signature"
+                                                <ElectronicSignatureField
                                                     value={reviewFormData.reviewerSignature}
-                                                    onChange={(dataURL) => {
+                                                    onChange={(name) => {
                                                         const today = new Date().toISOString().split('T')[0];
-                                                        setReviewFormData({ ...reviewFormData, reviewerSignature: dataURL, reviewerDate: today });
+                                                        setReviewFormData({
+                                                            ...reviewFormData,
+                                                            reviewerSignature: name,
+                                                            reviewerDate: reviewFormData.reviewerDate || today,
+                                                        });
                                                     }}
                                                 />
                                             ) : (
                                                 <>
                                                     {reviewFormData.reviewerSignature ? (
-                                                        <Paper withBorder p="xs" style={{ display: 'inline-block' }}>
-                                                            <img src={reviewFormData.reviewerSignature} alt="Reviewer Signature" style={{ maxWidth: '200px', maxHeight: '80px', display: 'block' }} />
-                                                        </Paper>
+                                                        <ElectronicSignatureField value={reviewFormData.reviewerSignature} readOnly />
                                                     ) : (
                                                         <Paper withBorder p="md" style={{ textAlign: 'center', minHeight: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f5f5f5' }}>
                                                             <Text size="sm" c="dimmed">Awaiting reviewer signature</Text>
@@ -6588,9 +5866,7 @@ export const StaffProfilePage = () => {
                                                 {reviewFormData.superviseeSignature && (
                                                     <Paper p="lg" radius="md" withBorder style={{ background: 'linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%)' }}>
                                                         <Text size="xs" fw={700} c="dimmed" mb={8} tt="uppercase" style={{ letterSpacing: '0.5px' }}>Supervisee Signature</Text>
-                                                        <Paper p="md" radius="md" withBorder style={{ background: 'white', border: '2px dashed #dee2e6' }}>
-                                                            <img src={reviewFormData.superviseeSignature} alt="Supervisee Signature" style={{ maxWidth: '100%', height: 'auto', borderRadius: '4px', display: 'block' }} />
-                                                        </Paper>
+                                                        <ElectronicSignatureField value={reviewFormData.superviseeSignature} readOnly />
                                                         {reviewFormData.superviseeSignatureDate && (
                                                             <Group gap={4} mt={8} align="center">
                                                                 <Calendar size={14} color="gray" />
@@ -6604,9 +5880,7 @@ export const StaffProfilePage = () => {
                                                 {reviewFormData.supervisorSignature && (
                                                     <Paper p="lg" radius="md" withBorder style={{ background: 'linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%)' }}>
                                                         <Text size="xs" fw={700} c="dimmed" mb={8} tt="uppercase" style={{ letterSpacing: '0.5px' }}>Supervisor Signature</Text>
-                                                        <Paper p="md" radius="md" withBorder style={{ background: 'white', border: '2px dashed #dee2e6' }}>
-                                                            <img src={reviewFormData.supervisorSignature} alt="Supervisor Signature" style={{ maxWidth: '100%', height: 'auto', borderRadius: '4px', display: 'block' }} />
-                                                        </Paper>
+                                                        <ElectronicSignatureField value={reviewFormData.supervisorSignature} readOnly />
                                                         {reviewFormData.supervisorSignatureDate && (
                                                             <Group gap={4} mt={8} align="center">
                                                                 <Calendar size={14} color="gray" />
@@ -6623,9 +5897,9 @@ export const StaffProfilePage = () => {
                                 </>
                             )}
                         </Box>
-                    </ScrollArea>
+                    </>
                 ) : (
-                    <ScrollArea h={reviewFormType === 'review' || reviewFormType === 'supervision' ? 'calc(100dvh - 180px)' : 'calc(80vh - 120px)'} type="scroll" p={reviewFormType === 'review' || reviewFormType === 'supervision' ? 'md' : undefined}>
+                    <>
                         {(reviewFormType === 'review' || reviewFormType === 'supervision') && (
                             <Box
                                 style={{
@@ -7046,12 +6320,15 @@ export const StaffProfilePage = () => {
                                             {/* Signatures */}
                                             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
                                                 <Box>
-                                                    <SignaturePad
-                                                        label="Sign and Date (Care Staff)"
+                                                    <ElectronicSignatureField
                                                         value={reviewFormData.careStaffSignature}
-                                                        onChange={(dataURL) => {
+                                                        onChange={(name) => {
                                                             const today = new Date().toISOString().split('T')[0];
-                                                            setReviewFormData({ ...reviewFormData, careStaffSignature: dataURL, careStaffDate: today });
+                                                            setReviewFormData({
+                                                                ...reviewFormData,
+                                                                careStaffSignature: name,
+                                                                careStaffDate: reviewFormData.careStaffDate || today,
+                                                            });
                                                         }}
                                                     />
                                                     <TextInput
@@ -7064,12 +6341,15 @@ export const StaffProfilePage = () => {
                                                     />
                                                 </Box>
                                                 <Box>
-                                                    <SignaturePad
-                                                        label="Sign and Date (Reviewer)"
+                                                    <ElectronicSignatureField
                                                         value={reviewFormData.reviewerSignature}
-                                                        onChange={(dataURL) => {
+                                                        onChange={(name) => {
                                                             const today = new Date().toISOString().split('T')[0];
-                                                            setReviewFormData({ ...reviewFormData, reviewerSignature: dataURL, reviewerDate: today });
+                                                            setReviewFormData({
+                                                                ...reviewFormData,
+                                                                reviewerSignature: name,
+                                                                reviewerDate: reviewFormData.reviewerDate || today,
+                                                            });
                                                         }}
                                                     />
                                                     <TextInput
@@ -7215,8 +6495,31 @@ export const StaffProfilePage = () => {
                                 </Stack>
                             )}
                         </Box>
-                    </ScrollArea>
+                    </>
                 )}
+            </Modal>
+            <Modal
+                opened={reviewDocumentHtml !== null}
+                onClose={() => setReviewDocumentHtml(null)}
+                size="90%"
+                title="Review form"
+                styles={{ body: { paddingTop: 8 } }}
+            >
+                <Group justify="flex-end" mb="sm">
+                    <Button
+                        color="brandBlue"
+                        leftSection={<Printer size={16} />}
+                        onClick={() => reviewDocumentFrame.current?.contentWindow?.print()}
+                    >
+                        Print
+                    </Button>
+                </Group>
+                <iframe
+                    ref={reviewDocumentFrame}
+                    title="Saved review form"
+                    srcDoc={reviewDocumentHtml || ''}
+                    style={{ width: '100%', height: '75vh', border: '1px solid #e5e7eb', background: '#fff' }}
+                />
             </Modal>
         </Box>
     );

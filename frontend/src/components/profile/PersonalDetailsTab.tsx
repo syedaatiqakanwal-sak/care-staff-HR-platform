@@ -698,16 +698,16 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                 <Stack gap="md" style={{ position: 'relative' }}>
                     <LoadingOverlay visible={sendingReference} />
                     <TextInput
-                        label="Reference Name"
-                        placeholder="Enter reference's full name"
+                        label="Referee's Name"
+                        placeholder="Enter referee's full name"
                         required
                         value={referenceFormData.name}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, name: e.target.value })}
                     />
                     <TextInput
-                        label="Reference Email"
+                        label="Referee's Email"
                         type="email"
-                        placeholder="reference@example.com"
+                        placeholder="referee@example.com"
                         required
                         value={referenceFormData.email}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}

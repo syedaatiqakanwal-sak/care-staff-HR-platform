@@ -18,7 +18,8 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
-import { Download, Upload } from 'lucide-react';
+import { Download, Trash, Upload } from 'lucide-react';
+import { AppConfirmModal } from '../AppConfirmModal';
 import { useStaffDocuments } from '../../hooks/useStaffDocuments';
 import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { DocumentViewButton } from '../documents/DocumentViewButton';
@@ -51,6 +52,8 @@ export function DbsTab({ profile }: DbsTabProps) {
   const [saving, setSaving] = useState(false);
   const [declarationFile, setDeclarationFile] = useState<File | null>(null);
   const [uploadingDeclaration, setUploadingDeclaration] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<StaffDocumentDto | null>(null);
+  const [deletingDeclaration, setDeletingDeclaration] = useState(false);
 
   useEffect(() => {
     if (dbs) {
@@ -71,7 +74,9 @@ export function DbsTab({ profile }: DbsTabProps) {
     .filter((d) => d.documentType === 'DBS_CERTIFICATE')
     .map((d: StaffDocumentDto) => ({ value: d.id, label: d.fileName }));
 
-  const declarationDocs = documents.filter((d) => d.documentType === 'DBS_DECLARATION');
+  const declarationDocs = documents.filter(
+    (d) => d.documentType === 'DBS_DECLARATION' && (d.filePath || '').trim().length > 0,
+  );
 
   const handleSave = async () => {
     if (!targetUserId || !dbsNumber.trim()) {
@@ -142,6 +147,27 @@ export function DbsTab({ profile }: DbsTabProps) {
       notifications.show({ title: 'Error', message: String(msg), color: 'red' });
     } finally {
       setUploadingDeclaration(false);
+    }
+  };
+
+  const confirmDeleteDeclaration = async () => {
+    if (!deleteTarget) return;
+    const token = localStorage.getItem('token');
+    setDeletingDeclaration(true);
+    try {
+      await axios.delete(`/api/v1/documents/${deleteTarget.id}/file`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      notifications.show({ title: 'Deleted', message: 'Declaration form removed', color: 'green' });
+      setDeleteTarget(null);
+      refetch();
+    } catch (err: unknown) {
+      const msg = axios.isAxiosError(err)
+        ? err.response?.data?.message || 'Delete failed'
+        : 'Delete failed';
+      notifications.show({ title: 'Error', message: String(msg), color: 'red' });
+    } finally {
+      setDeletingDeclaration(false);
     }
   };
 
@@ -248,7 +274,7 @@ export function DbsTab({ profile }: DbsTabProps) {
                 </Box>
                 <Box>
                   <Text size="sm" fw={500} mb={4}>
-                    Enrolled Date
+                    Certificate Print Date
                   </Text>
                   <TextInput
                     type="date"
@@ -259,7 +285,7 @@ export function DbsTab({ profile }: DbsTabProps) {
                 </Box>
                 <Box>
                   <Text size="sm" fw={500} mb={4}>
-                    Date for Next Checking
+                    Check Performed Date
                   </Text>
                   <TextInput
                     type="date"
@@ -345,6 +371,16 @@ export function DbsTab({ profile }: DbsTabProps) {
                   >
                     <Download size={16} />
                   </ActionIcon>
+                  {canEdit && (
+                    <ActionIcon
+                      variant="light"
+                      color="red"
+                      onClick={() => setDeleteTarget(doc)}
+                      aria-label="Delete declaration"
+                    >
+                      <Trash size={16} />
+                    </ActionIcon>
+                  )}
                 </Group>
               ))}
             </Stack>
@@ -355,6 +391,20 @@ export function DbsTab({ profile }: DbsTabProps) {
           )}
         </Stack>
       </SimpleGrid>
+      <AppConfirmModal
+        opened={!!deleteTarget}
+        loading={deletingDeclaration}
+        options={{
+          title: 'Delete declaration',
+          message: `Delete ${deleteTarget?.fileName || 'this declaration file'}? The DBS record is kept.`,
+          confirmLabel: 'Delete',
+          confirmColor: 'red',
+        }}
+        onCancel={() => {
+          if (!deletingDeclaration) setDeleteTarget(null);
+        }}
+        onConfirm={confirmDeleteDeclaration}
+      />
     </Paper>
   );
 }

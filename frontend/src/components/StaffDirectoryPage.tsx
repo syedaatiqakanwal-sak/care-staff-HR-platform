@@ -24,6 +24,7 @@ import { ChevronRight, Search, UserPlus, Users } from 'lucide-react';
 import { AddStaffModal } from './AddStaffModal';
 import { useRole } from '../hooks/useRole';
 import api from '../utils/api';
+import { fetchAuthorizedImageObjectUrl } from '../utils/authImage';
 
 const BRAND_GREEN = '#139639';
 const BRAND_BLUE = '#267FBA';
@@ -61,6 +62,7 @@ type StaffMember = {
     profilePicture?: string | null;
     employmentStatus?: string;
     isActive: boolean;
+    kind?: 'archived' | 'no_profile';
 };
 
 type RawStaffProfile = {
@@ -102,10 +104,17 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
     const [statusTab, setStatusTab] = useState<string>('all');
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
     const [profilePictureUrls, setProfilePictureUrls] = useState<Record<string, string>>({});
+    const [archivedRows, setArchivedRows] = useState<StaffMember[]>([]);
+    const [archiveTarget, setArchiveTarget] = useState<StaffMember | null>(null);
+    const [restoreTarget, setRestoreTarget] = useState<StaffMember | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<StaffMember | null>(null);
+    const [confirmName, setConfirmName] = useState('');
+    const [archiving, setArchiving] = useState(false);
+    const [restoring, setRestoring] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
-    const { canMutate, isAdmin } = useRole();
+    const { canMutate, isStrictAdmin } = useRole();
+    const currentUserId = localStorage.getItem('userId') || '';
 
     // Tracks staff ids we've already requested a profile picture for (or are ineligible),
     // so re-renders don't keep re-issuing the same picture request.
@@ -178,6 +187,8 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
             setStaff(rows);
             // New staff list means previous picture fetches/urls are no longer relevant.
             fetchedPictureIdsRef.current = new Set();
+            pictureObjectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+            pictureObjectUrlsRef.current = [];
             setProfilePictureUrls({});
         } catch (err) {
             console.error('Failed to load staff list', err);
@@ -229,18 +240,42 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
         };
     }, [listFilter]);
 
+    const loadArchived = useCallback(async () => {
+        try {
+            const res = await api.get('/api/v1/staff/archived');
+            const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+            setArchivedRows(
+                rows.map((row: StaffMember) => ({
+                    ...row,
+                    isActive: row.isActive !== false,
+                })),
+            );
+        } catch {
+            setArchivedRows([]);
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadArchived();
+    }, [loadArchived]);
+
+    const directoryStaff = useMemo(
+        () => staff.filter((s) => s.employmentStatus !== 'LEAVER'),
+        [staff],
+    );
+
     const counts = useMemo(() => {
-        const total = staff.length;
-        const active = staff.filter((s) => s.isActive).length;
-        const inactive = staff.filter((s) => !s.isActive).length;
-        return { total, active, inactive };
-    }, [staff]);
+        const total = directoryStaff.length;
+        const active = directoryStaff.filter((s) => s.isActive).length;
+        const inactive = directoryStaff.filter((s) => !s.isActive).length;
+        return { total, active, inactive, archived: archivedRows.length };
+    }, [directoryStaff, archivedRows]);
 
     const combinedSearch = debouncedSearch || searchQuery.trim().toLowerCase();
 
     const filteredStaff = useMemo(() => {
         const q = combinedSearch.toLowerCase();
-        return staff.filter((s) => {
+        return directoryStaff.filter((s) => {
             if (filterUserIds && !filterUserIds.has(s.id)) return false;
             if (statusTab === 'active' && !s.isActive) return false;
             if (statusTab === 'inactive' && s.isActive) return false;
@@ -248,14 +283,40 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
             const hay = `${fullName(s)} ${s.email} ${displayId(s)} ${s.department || ''}`.toLowerCase();
             return hay.includes(q);
         });
-    }, [staff, combinedSearch, filterUserIds, statusTab]);
+    }, [directoryStaff, combinedSearch, filterUserIds, statusTab]);
+
+    const filteredArchived = useMemo(() => {
+        const q = combinedSearch.toLowerCase();
+        return archivedRows.filter((s) => {
+            if (!q) return true;
+            const hay = `${fullName(s)} ${s.email} ${displayId(s)} ${s.department || ''}`.toLowerCase();
+            return hay.includes(q);
+        });
+    }, [archivedRows, combinedSearch]);
+
+    const listed = statusTab === 'archived' ? filteredArchived : filteredStaff;
 
     useEffect(() => {
         setVisibleCount(PAGE_SIZE);
     }, [combinedSearch, statusTab, listFilter]);
 
-    const visibleStaff = filteredStaff.slice(0, visibleCount);
-    const hasMore = visibleCount < filteredStaff.length;
+    const visibleStaff = useMemo(
+        () => listed.slice(0, visibleCount),
+        [listed, visibleCount],
+    );
+    const hasMore = visibleCount < listed.length;
+
+    // Stable key of visible rows that need a picture. Do NOT depend on a fresh
+    // array identity from .slice() every render — that cancelled in-flight blob
+    // fetches after marking ids as done, so pictures never appeared until refresh.
+    const visiblePictureKey = useMemo(
+        () =>
+            visibleStaff
+                .filter((m) => m.profilePicture)
+                .map((m) => `${m.id}@${m.profilePicture}`)
+                .join('|'),
+        [visibleStaff],
+    );
 
     // Only fetch profile pictures for the rows currently visible on screen, with a small
     // concurrency cap, instead of an unbounded Promise.all across the whole staff list.
@@ -264,10 +325,14 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
             (m) => m.profilePicture && !fetchedPictureIdsRef.current.has(m.id),
         );
         if (toFetch.length === 0) return;
-        toFetch.forEach((m) => fetchedPictureIdsRef.current.add(m.id));
 
         let cancelled = false;
         const CONCURRENCY = 4;
+        // Ids claimed by this effect run. On cancel, release any that did not finish
+        // so a later run can retry. Only mark fetchedPictureIdsRef after success or
+        // a definitive failure — never before the request completes.
+        const claimedIds = new Set(toFetch.map((m) => m.id));
+        const finishedIds = new Set<string>();
 
         (async () => {
             for (let i = 0; i < toFetch.length; i += CONCURRENCY) {
@@ -276,20 +341,34 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                 const results = await Promise.all(
                     batch.map(async (member) => {
                         try {
-                            const imgRes = await api.get(member.profilePicture as string, {
-                                responseType: 'blob',
-                                headers: {
-                                    'Cache-Control': 'no-cache',
-                                    Pragma: 'no-cache',
-                                },
-                            });
-                            return { id: member.id, url: URL.createObjectURL(imgRes.data) };
+                            const url = await fetchAuthorizedImageObjectUrl(
+                                member.profilePicture as string,
+                            );
+                            if (!url) {
+                                finishedIds.add(member.id);
+                                fetchedPictureIdsRef.current.add(member.id);
+                                return null;
+                            }
+                            if (cancelled) {
+                                URL.revokeObjectURL(url);
+                                return null;
+                            }
+                            finishedIds.add(member.id);
+                            fetchedPictureIdsRef.current.add(member.id);
+                            return { id: member.id, url };
                         } catch {
+                            finishedIds.add(member.id);
+                            fetchedPictureIdsRef.current.add(member.id);
                             return null;
                         }
                     }),
                 );
-                if (cancelled) return;
+                if (cancelled) {
+                    results.forEach((r) => {
+                        if (r) URL.revokeObjectURL(r.url);
+                    });
+                    return;
+                }
                 setProfilePictureUrls((prev) => {
                     const next = { ...prev };
                     results.forEach((r) => {
@@ -305,8 +384,13 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
 
         return () => {
             cancelled = true;
+            claimedIds.forEach((id) => {
+                if (!finishedIds.has(id)) {
+                    fetchedPictureIdsRef.current.delete(id);
+                }
+            });
         };
-    }, [visibleStaff]);
+    }, [visiblePictureKey, visibleStaff]);
 
     const closeModal = () => {
         setModalOpen(false);
@@ -330,13 +414,62 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
         setSearchParams(next, { replace: true });
     };
 
+    const personLabel = (member: StaffMember) => {
+        const name = [member.firstName, member.middleName, member.lastName]
+            .filter(Boolean)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return name || member.email;
+    };
+
+    const handleArchive = async () => {
+        if (!archiveTarget) return;
+        setArchiving(true);
+        try {
+            await api.post(`/api/v1/staff/${archiveTarget.id}/archive`);
+            setArchiveTarget(null);
+            await Promise.all([fetchStaff(), loadArchived()]);
+        } catch (err: unknown) {
+            const msg = axios.isAxiosError(err) ? err.response?.data?.message : 'Failed to archive staff member';
+            notifications.show({
+                title: 'Error',
+                message: (Array.isArray(msg) ? msg.join(' ') : msg) || 'Failed to archive staff member',
+                color: 'red',
+            });
+        } finally {
+            setArchiving(false);
+        }
+    };
+
+    const handleRestore = async () => {
+        if (!restoreTarget) return;
+        setRestoring(true);
+        try {
+            await api.post(`/api/v1/staff/${restoreTarget.id}/restore`);
+            setRestoreTarget(null);
+            await Promise.all([fetchStaff(), loadArchived()]);
+        } catch (err: unknown) {
+            const msg = axios.isAxiosError(err) ? err.response?.data?.message : 'Failed to restore staff member';
+            notifications.show({
+                title: 'Error',
+                message: (Array.isArray(msg) ? msg.join(' ') : msg) || 'Failed to restore staff member',
+                color: 'red',
+            });
+        } finally {
+            setRestoring(false);
+        }
+    };
+
     const handleDelete = async () => {
         if (!deleteTarget) return;
+        if (confirmName.trim() !== personLabel(deleteTarget)) return;
         setDeleting(true);
         try {
             await api.delete(`/api/v1/staff/${deleteTarget.id}`);
-            setStaff((prev) => prev.filter((s) => s.id !== deleteTarget.id));
             setDeleteTarget(null);
+            setConfirmName('');
+            await Promise.all([fetchStaff(), loadArchived()]);
         } catch (err: unknown) {
             const msg = axios.isAxiosError(err) ? err.response?.data?.message : 'Failed to delete user';
             notifications.show({
@@ -366,8 +499,8 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                             Staff Directory
                             {!loading && (
                                 <Text span c="dimmed" fw={700} size="lg" ml="sm">
-                                    ({filteredStaff.length}
-                                    {filteredStaff.length !== counts.total ? ` of ${counts.total}` : ''})
+                                    ({listed.length}
+                                    {statusTab !== 'archived' && listed.length !== counts.total ? ` of ${counts.total}` : ''})
                                 </Text>
                             )}
                         </Title>
@@ -402,6 +535,7 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                     { label: `All (${counts.total})`, value: 'all' },
                                     { label: `Active (${counts.active})`, value: 'active' },
                                     { label: `Inactive (${counts.inactive})`, value: 'inactive' },
+                                    { label: `Archived (${counts.archived})`, value: 'archived' },
                                 ]}
                                 radius="xl"
                                 color="brandBlue"
@@ -431,7 +565,7 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
                             {visibleStaff.map((member, index) => {
                                 const style = CARD_GRADIENTS[index % CARD_GRADIENTS.length];
-                                const name = staffDisplayName(member);
+                                const name = member.kind === 'no_profile' ? member.email : staffDisplayName(member);
                                 const initials = name
                                     .split(' ')
                                     .map((w) => w[0])
@@ -473,9 +607,13 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                                             fontWeight: 700,
                                                         }}
                                                     >
-                                                        {member.employmentStatus || 'ACTIVE'}
+                                                        {member.kind === 'no_profile'
+                                                            ? 'No profile'
+                                                            : member.kind === 'archived' || member.employmentStatus === 'LEAVER'
+                                                              ? 'Archived'
+                                                              : member.employmentStatus || 'ACTIVE'}
                                                     </Badge>
-                                                    {!member.isActive && (
+                                                    {!member.isActive && member.kind !== 'archived' && member.kind !== 'no_profile' && (
                                                         <Badge size="xs" color="gray" variant="light">
                                                             Account inactive
                                                         </Badge>
@@ -498,6 +636,7 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                             style={{ borderTop: '1px solid rgba(255,255,255,0.12)' }}
                                         >
                                             <Stack gap="xs">
+                                                {member.kind !== 'no_profile' && (
                                                 <Button
                                                     component={Link}
                                                     to={`/dashboard/staff/${member.id}`}
@@ -516,13 +655,14 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                                 >
                                                     View Profile
                                                 </Button>
-                                                {canMutate && isAdmin && (
+                                                )}
+                                                {isStrictAdmin && canMutate && member.id !== currentUserId && statusTab !== 'archived' && (
                                                     <Button
                                                         variant="filled"
                                                         size="xs"
                                                         color="red"
                                                         fullWidth
-                                                        onClick={() => setDeleteTarget(member)}
+                                                        onClick={() => setArchiveTarget(member)}
                                                         styles={{
                                                             root: {
                                                                 backgroundColor: 'rgba(180, 0, 0, 0.35)',
@@ -531,7 +671,45 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                                             },
                                                         }}
                                                     >
-                                                        Delete
+                                                        Archive
+                                                    </Button>
+                                                )}
+                                                {isStrictAdmin && canMutate && member.id !== currentUserId && member.kind === 'archived' && (
+                                                    <Button
+                                                        variant="filled"
+                                                        size="xs"
+                                                        fullWidth
+                                                        onClick={() => setRestoreTarget(member)}
+                                                        styles={{
+                                                            root: {
+                                                                backgroundColor: 'rgba(255,255,255,0.22)',
+                                                                color: 'white',
+                                                                fontWeight: 700,
+                                                            },
+                                                        }}
+                                                    >
+                                                        Restore
+                                                    </Button>
+                                                )}
+                                                {isStrictAdmin && canMutate && member.id !== currentUserId && statusTab === 'archived' && (
+                                                    <Button
+                                                        variant="filled"
+                                                        size="xs"
+                                                        color="red"
+                                                        fullWidth
+                                                        onClick={() => {
+                                                            setConfirmName('');
+                                                            setDeleteTarget(member);
+                                                        }}
+                                                        styles={{
+                                                            root: {
+                                                                backgroundColor: 'rgba(180, 0, 0, 0.35)',
+                                                                color: 'white',
+                                                                fontWeight: 700,
+                                                            },
+                                                        }}
+                                                    >
+                                                        Delete permanently
                                                     </Button>
                                                 )}
                                             </Stack>
@@ -547,7 +725,7 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                     color="brandBlue.6"
                                     onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
                                 >
-                                    Load more ({filteredStaff.length - visibleCount} remaining)
+                                    Load more ({listed.length - visibleCount} remaining)
                                 </Button>
                             </Group>
                         )}
@@ -578,20 +756,99 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
             />
 
             <Modal
-                opened={!!deleteTarget}
-                onClose={() => !deleting && setDeleteTarget(null)}
-                title="Delete staff member"
+                opened={!!archiveTarget}
+                onClose={() => !archiving && setArchiveTarget(null)}
+                title="Archive staff member"
                 centered
             >
                 <Text size="sm">
-                    Delete <strong>{deleteTarget ? fullName(deleteTarget) : ''}</strong>? This cannot be undone.
+                    Archive <strong>{archiveTarget ? personLabel(archiveTarget) : ''}</strong>? The record is kept and removed from the normal list. You can restore it from the Archived view.
                 </Text>
                 <Group justify="flex-end" mt="lg">
-                    <Button variant="default" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                    <Button variant="default" onClick={() => setArchiveTarget(null)} disabled={archiving}>
                         Cancel
                     </Button>
-                    <Button color="red" loading={deleting} onClick={handleDelete}>
-                        Delete
+                    <Button color="red" loading={archiving} onClick={handleArchive}>
+                        Archive
+                    </Button>
+                </Group>
+            </Modal>
+
+            <Modal
+                opened={!!restoreTarget}
+                onClose={() => !restoring && setRestoreTarget(null)}
+                title="Restore staff member"
+                centered
+            >
+                <Text size="sm">
+                    Restore <strong>{restoreTarget ? personLabel(restoreTarget) : ''}</strong>? They will show in the directory again and can sign in.
+                </Text>
+                <Group justify="flex-end" mt="lg">
+                    <Button variant="default" onClick={() => setRestoreTarget(null)} disabled={restoring}>
+                        Cancel
+                    </Button>
+                    <Button color="brandGreen.6" loading={restoring} onClick={handleRestore}>
+                        Restore
+                    </Button>
+                </Group>
+            </Modal>
+
+            <Modal
+                opened={!!deleteTarget}
+                onClose={() => {
+                    if (deleting) return;
+                    setDeleteTarget(null);
+                    setConfirmName('');
+                }}
+                title="Permanently delete"
+                centered
+            >
+                <Stack gap="sm">
+                    <Text size="sm">
+                        Permanently delete <strong>{deleteTarget ? personLabel(deleteTarget) : ''}</strong>? This cannot be undone.
+                    </Text>
+                    <Text size="sm">This will destroy:</Text>
+                    <Text size="sm" component="ul" style={{ margin: 0, paddingLeft: 18 }}>
+                        <li>DBS records</li>
+                        <li>references</li>
+                        <li>documents</li>
+                        <li>review forms</li>
+                        <li>payroll</li>
+                        <li>attendance</li>
+                        <li>leave records</li>
+                        <li>address history</li>
+                        <li>HR case notes</li>
+                        <li>recruitment records</li>
+                        <li>certificates and training records</li>
+                    </Text>
+                    <TextInput
+                        label={
+                            deleteTarget && personLabel(deleteTarget) === deleteTarget.email
+                                ? 'Type their email address to confirm'
+                                : 'Type their full name to confirm'
+                        }
+                        value={confirmName}
+                        onChange={(e) => setConfirmName(e.currentTarget.value)}
+                    />
+                </Stack>
+                <Group justify="flex-end" mt="lg">
+                    <Button
+                        variant="default"
+                        onClick={() => {
+                            setDeleteTarget(null);
+                            setConfirmName('');
+                        }}
+                        disabled={deleting}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        color="red"
+                        loading={deleting}
+                        disabled={!deleteTarget || confirmName.trim() !== personLabel(deleteTarget)}
+                        onClick={handleDelete}
+                    >
+                        Delete permanently
                     </Button>
                 </Group>
             </Modal>

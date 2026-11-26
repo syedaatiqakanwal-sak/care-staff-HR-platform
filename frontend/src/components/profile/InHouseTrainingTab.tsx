@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from 'react';
+import { flushSync } from 'react-dom';
 import {
     Box,
     Group,
@@ -16,7 +17,7 @@ import {
     Tooltip,
     Modal,
 } from '@mantine/core';
-import { ClipboardList, Upload, Eye, Save, Plus } from 'lucide-react';
+import { ClipboardList, Upload, Eye, Save, Plus, Trash } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 
@@ -136,8 +137,9 @@ const STATUS_COLORS: Record<string, string> = {
 type DocumentViewerState = {
     name: string;
     loading: boolean;
-    kind: 'pdf' | 'image' | 'html' | 'unsupported';
+    kind: 'pdf' | 'image' | 'html' | 'docx' | 'unsupported';
     url: string | null;
+    blob?: Blob | null;
 };
 
 function decodeXml(value: string): string {
@@ -218,6 +220,52 @@ async function docxToHtml(buffer: ArrayBuffer): Promise<string> {
     return html.join('');
 }
 
+const CERTIFICATE_BLOCKS: { orders: number[]; label: string }[] = [
+    { orders: [10, 11, 12, 13, 14, 15, 16, 17], label: 'Rapid Induction Certificate' },
+    { orders: [130, 131, 132, 133, 134, 135, 136, 137], label: 'Rapid Induction Certificate (Refresher)' },
+    { orders: [150, 151, 152, 153, 154, 155, 156, 157], label: 'Rapid Induction Certificate (Refresher)' },
+    { orders: [170, 171, 172, 173, 174, 175, 176, 177], label: 'Rapid Induction Certificate (Refresher)' },
+];
+
+function certificateBlockFor(sortOrder: number) {
+    return CERTIFICATE_BLOCKS.find((block) => block.orders.includes(sortOrder)) ?? null;
+}
+
+type FieldSummary = {
+    kind: 'empty' | 'agreed' | 'mixed';
+    value: string | null;
+    filled: number;
+    distinct: string[];
+};
+
+function summarizeField(values: (string | null | undefined)[]): FieldSummary {
+    const present = values
+        .map((value) => (value == null || String(value).trim() === '' ? null : String(value)))
+        .filter((value): value is string => value != null);
+    const distinct = [...new Set(present)];
+    if (distinct.length === 0) return { kind: 'empty', value: null, filled: 0, distinct: [] };
+    if (distinct.length === 1) return { kind: 'agreed', value: distinct[0], filled: present.length, distinct };
+    return { kind: 'mixed', value: null, filled: present.length, distinct };
+}
+
+function fieldNote(summary: FieldSummary, displayValues?: string[]): string | null {
+    if (summary.kind === 'mixed') return `Mixed: ${(displayValues || summary.distinct).join(', ')}`;
+    if (summary.kind === 'agreed' && summary.filled < 8) return `filled on ${summary.filled} of 8`;
+    return null;
+}
+
+function documentLines(members: InHouseRecord[]): string[] {
+    const counts = new Map<string, number>();
+    for (const member of members) {
+        if (!member.documentPath) continue;
+        const name = member.documentName || 'Untitled file';
+        counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return [...counts.entries()].map(([name, count]) =>
+        count > 1 ? `${name} (${count} separate files)` : name,
+    );
+}
+
 function documentKind(name: string, rawType: string): 'pdf' | 'image' | 'docx' | 'other' {
     const ext = String(name || '').split('.').pop()?.toLowerCase() || '';
     const type = String(rawType || '').split(';')[0].trim().toLowerCase();
@@ -237,6 +285,18 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
     const [records, setRecords] = useState<InHouseRecord[]>([]);
     const recordsRef = useRef<InHouseRecord[]>([]);
     recordsRef.current = records;
+    const [certificateDrafts, setCertificateDrafts] = useState<Record<string, {
+        enrollmentDate?: string;
+        completionDate?: string;
+        status?: string | null;
+    }>>({});
+    const [groupBusy, setGroupBusy] = useState<string | null>(null);
+    const [groupConfirm, setGroupConfirm] = useState<null | {
+        title: string;
+        lines: string[];
+        confirmLabel: string;
+        run: () => Promise<void>;
+    }>(null);
     const [activeFilters, setActiveFilters] = useState<string[]>(['all']);
 
     const toggleFilter = (value: string) => {
@@ -260,6 +320,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
     const [savingId, setSavingId] = useState<string | null>(null);
     const [uploadingId, setUploadingId] = useState<string | null>(null);
     const [viewer, setViewer] = useState<DocumentViewerState | null>(null);
+    const docxHostRef = useRef<HTMLDivElement>(null);
 
     const targetId = profile?.user?.id || profile?.id;
     const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` });
@@ -429,6 +490,205 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
         }
     };
 
+    const certificateKey = (members: InHouseRecord[]) => `cert-${members[0].sortOrder}`;
+
+    const applyGroupRecords = (updatedRows: InHouseRecord[], key: string) => {
+        const normalized = normalizeRecords(updatedRows);
+        const byId = new Map(normalized.map((row) => [row.id, row]));
+        setRecords((prev) => prev.map((row) => (byId.has(row.id) ? { ...row, ...byId.get(row.id)! } : row)));
+        setCertificateDrafts((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    };
+
+    const setCertificateDraft = (
+        key: string,
+        field: 'enrollmentDate' | 'completionDate' | 'status',
+        value: string | null,
+    ) => {
+        setCertificateDrafts((prev) => ({ ...prev, [key]: { ...prev[key], [field]: value } }));
+    };
+
+    const certificateField = (
+        members: InHouseRecord[],
+        field: 'enrollmentDate' | 'completionDate' | 'status',
+    ) => {
+        const summary = summarizeField(members.map((member) => (
+            field === 'status' ? member.status : toDateInputValue(member[field])
+        )));
+        const draft = certificateDrafts[certificateKey(members)];
+        const touched = !!draft && Object.prototype.hasOwnProperty.call(draft, field);
+        const shown = touched
+            ? (draft?.[field] || '')
+            : summary.kind === 'mixed'
+              ? ''
+              : (summary.value || '');
+        return { summary, shown, touched };
+    };
+
+    const runConfirmed = (confirm: NonNullable<typeof groupConfirm>) => {
+        if (confirm.lines.length === 0) {
+            void confirm.run();
+            return;
+        }
+        setGroupConfirm(confirm);
+    };
+
+    const handleSaveCertificate = (members: InHouseRecord[]) => {
+        if (!targetId) return;
+        const key = certificateKey(members);
+        const payload: {
+            recordIds: string[];
+            enrollmentDate?: string | null;
+            completionDate?: string | null;
+            status?: string | null;
+        } = { recordIds: members.map((member) => member.id) };
+        const lines: string[] = [];
+        const fields = [
+            ['enrollmentDate', 'Enrollment dates'],
+            ['completionDate', 'Completion dates'],
+            ['status', 'Statuses'],
+        ] as const;
+        for (const [field, label] of fields) {
+            const { summary, shown, touched } = certificateField(members, field);
+            if (summary.kind === 'mixed' && !touched) continue;
+            const value = shown || null;
+            payload[field] = field === 'status'
+                ? value
+                : value;
+            if (summary.kind === 'mixed') {
+                const distinct = field === 'status'
+                    ? summary.distinct.map((status) => STATUS_OPTIONS.find((option) => option.value === status)?.label || status)
+                    : summary.distinct;
+                lines.push(`${label}: ${distinct.join(', ')}`);
+            }
+        }
+        if (!('enrollmentDate' in payload) && !('completionDate' in payload) && !('status' in payload)) {
+            notifications.show({
+                title: 'Nothing to save',
+                message: 'The eight courses disagree. Choose the date or status to write onto all of them.',
+                color: 'yellow',
+            });
+            return;
+        }
+        const save = async () => {
+            try {
+                setGroupBusy(key);
+                const res = await axios.patch(
+                    `/api/v1/staff/${targetId}/inhouse-training/certificate-group`,
+                    payload,
+                    { headers: authHeader() },
+                );
+                applyGroupRecords(res.data?.records || [], key);
+                notifications.show({
+                    title: 'Saved',
+                    message: 'The certificate date and status were written to all 8 courses.',
+                    color: 'green',
+                });
+            } catch (error) {
+                console.error('Failed to save certificate group', error);
+                notifications.show({
+                    title: 'Error',
+                    message: 'Could not save the certificate group.',
+                    color: 'red',
+                });
+            } finally {
+                setGroupBusy(null);
+                setGroupConfirm(null);
+            }
+        };
+        runConfirmed({
+            title: 'Replace different values on these 8 courses?',
+            lines,
+            confirmLabel: 'Replace and save',
+            run: save,
+        });
+    };
+
+    const handleUploadCertificate = (members: InHouseRecord[], file: File | null) => {
+        if (!file || !targetId) return;
+        const key = certificateKey(members);
+        const lines = summarizeField(members.map((member) => member.documentPath)).kind === 'mixed'
+            ? documentLines(members)
+            : [];
+        const upload = async () => {
+            try {
+                setGroupBusy(key);
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('recordIds', JSON.stringify(members.map((member) => member.id)));
+                const res = await axios.post(
+                    `/api/v1/staff/${targetId}/inhouse-training/certificate-group/upload`,
+                    formData,
+                    { headers: { ...authHeader(), 'Content-Type': 'multipart/form-data' } },
+                );
+                applyGroupRecords(res.data?.records || [], key);
+                notifications.show({
+                    title: 'Document uploaded',
+                    message: 'One file was stored and attached to all 8 courses.',
+                    color: 'green',
+                });
+            } catch (error) {
+                console.error('Failed to upload certificate document', error);
+                notifications.show({
+                    title: 'Upload failed',
+                    message: 'Could not upload the document. Allowed: PDF, DOC, DOCX, images (max 10MB).',
+                    color: 'red',
+                });
+            } finally {
+                setGroupBusy(null);
+                setGroupConfirm(null);
+            }
+        };
+        runConfirmed({
+            title: 'Replace different documents on these 8 courses?',
+            lines,
+            confirmLabel: 'Replace documents',
+            run: upload,
+        });
+    };
+
+    const handleClearCertificateDocument = (members: InHouseRecord[]) => {
+        if (!targetId || !members.some((member) => member.documentPath)) return;
+        const key = certificateKey(members);
+        const clear = async () => {
+            try {
+                setGroupBusy(key);
+                const res = await axios.delete(
+                    `/api/v1/staff/${targetId}/inhouse-training/certificate-group/document`,
+                    { headers: authHeader(), data: { recordIds: members.map((member) => member.id) } },
+                );
+                applyGroupRecords(res.data?.records || [], key);
+                notifications.show({
+                    title: 'Document removed',
+                    message: 'The document was cleared from all 8 courses.',
+                    color: 'green',
+                });
+            } catch (error) {
+                console.error('Failed to clear certificate document', error);
+                notifications.show({
+                    title: 'Error',
+                    message: 'Could not remove the document.',
+                    color: 'red',
+                });
+            } finally {
+                setGroupBusy(null);
+                setGroupConfirm(null);
+            }
+        };
+        const mixed = summarizeField(members.map((member) => member.documentPath)).kind === 'mixed';
+        runConfirmed({
+            title: mixed
+                ? 'Remove different documents from these 8 courses?'
+                : 'Remove this document from all 8 courses?',
+            lines: documentLines(members),
+            confirmLabel: 'Remove document',
+            run: clear,
+        });
+    };
+
     const closeViewer = () => {
         setViewer((current) => {
             if (current?.url) window.URL.revokeObjectURL(current.url);
@@ -459,6 +719,16 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                 return;
             }
             if (kind === 'docx') {
+                const renderDocx = (globalThis as { renderInhouseDocx?: (file: Blob, element: HTMLElement) => Promise<void> }).renderInhouseDocx;
+                if (typeof renderDocx === 'function') {
+                    flushSync(() => {
+                        setViewer({ name, loading: false, kind: 'docx', url: null, blob });
+                    });
+                    const body = docxHostRef.current;
+                    if (!body) throw new Error('Document viewer is not ready');
+                    await renderDocx(blob, body);
+                    return;
+                }
                 const html = await docxToHtml(await blob.arrayBuffer());
                 const page = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.6 "Segoe UI",Arial,sans-serif}body{padding:32px 40px}p{margin:0 0 12px}</style></head><body>${html || '<p>This Word document has no readable text.</p>'}</body></html>`;
                 const url = window.URL.createObjectURL(new Blob([page], { type: 'text/html' }));
@@ -504,6 +774,160 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
     );
 
     const filteredCount = activeFilters.includes('all') ? records.length : filteredRecords.length;
+
+    const renderCertificateRow = (label: string, members: InHouseRecord[]) => {
+        const key = certificateKey(members);
+        const enrollment = certificateField(members, 'enrollmentDate');
+        const completion = certificateField(members, 'completionDate');
+        const status = certificateField(members, 'status');
+        const statusLabels = status.summary.distinct.map(
+            (value) => STATUS_OPTIONS.find((option) => option.value === value)?.label || value,
+        );
+        const enrollmentNote = fieldNote(enrollment.summary);
+        const completionNote = fieldNote(completion.summary);
+        const statusNote = fieldNote(status.summary, statusLabels);
+        const documentHolders: InHouseRecord[] = [];
+        const seenPaths = new Set<string>();
+        for (const member of members) {
+            if (!member.documentPath || seenPaths.has(member.documentPath)) continue;
+            seenPaths.add(member.documentPath);
+            documentHolders.push(member);
+        }
+        const documentSummary = summarizeField(members.map((member) => member.documentPath));
+        const documentNote = fieldNote(documentSummary, documentLines(members));
+        const busy = groupBusy === key;
+
+        return (
+            <Table.Tr key={key}>
+                <Table.Td>
+                    <Text size="sm" fw={700}>{label}</Text>
+                    <Stack gap={0}>
+                        {members.map((member) => (
+                            <Text
+                                key={member.id}
+                                size="xs"
+                                c="dimmed"
+                                lh={1.25}
+                                style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}
+                            >
+                                {member.title}
+                            </Text>
+                        ))}
+                    </Stack>
+                </Table.Td>
+                <Table.Td>
+                    {canEdit ? (
+                        <TextInput
+                            type="date"
+                            size="xs"
+                            value={enrollment.shown}
+                            onChange={(event) => setCertificateDraft(key, 'enrollmentDate', event.currentTarget.value)}
+                        />
+                    ) : (
+                        <Text size="xs">{enrollment.summary.kind === 'mixed' ? 'Mixed' : (enrollment.shown || '—')}</Text>
+                    )}
+                    {enrollmentNote && <Text size="xs" c="dimmed" mt={4}>{enrollmentNote}</Text>}
+                </Table.Td>
+                <Table.Td>
+                    {canEdit ? (
+                        <TextInput
+                            type="date"
+                            size="xs"
+                            value={completion.shown}
+                            onChange={(event) => setCertificateDraft(key, 'completionDate', event.currentTarget.value)}
+                        />
+                    ) : (
+                        <Text size="xs">{completion.summary.kind === 'mixed' ? 'Mixed' : (completion.shown || '—')}</Text>
+                    )}
+                    {completionNote && <Text size="xs" c="dimmed" mt={4}>{completionNote}</Text>}
+                </Table.Td>
+                <Table.Td>
+                    {canEdit ? (
+                        <Select
+                            size="xs"
+                            placeholder={status.summary.kind === 'mixed' && !status.touched ? 'Mixed' : 'Not started'}
+                            data={STATUS_OPTIONS}
+                            value={status.shown || null}
+                            clearable
+                            onChange={(value) => setCertificateDraft(key, 'status', value)}
+                        />
+                    ) : status.summary.kind === 'mixed' ? (
+                        <Badge color="gray" variant="light">Mixed</Badge>
+                    ) : status.shown ? (
+                        <Badge color={STATUS_COLORS[status.shown] || 'gray'} variant="light">
+                            {STATUS_OPTIONS.find((option) => option.value === status.shown)?.label || status.shown}
+                        </Badge>
+                    ) : (
+                        <Text size="xs" c="dimmed">Not started</Text>
+                    )}
+                    {statusNote && <Text size="xs" c="dimmed" mt={4}>{statusNote}</Text>}
+                </Table.Td>
+                <Table.Td>
+                    <Group gap="xs" wrap="wrap">
+                        {documentHolders.map((holder) => (
+                            <Tooltip key={holder.id} label={holder.documentName || 'View document'}>
+                                <Button
+                                    size="xs"
+                                    variant="light"
+                                    color="green"
+                                    leftSection={<Eye size={14} />}
+                                    onClick={() => handleViewDocument(holder)}
+                                >
+                                    {documentHolders.length > 1 ? (holder.documentName || 'View') : 'View'}
+                                </Button>
+                            </Tooltip>
+                        ))}
+                        {documentNote && <Text size="xs" c="dimmed">{documentNote}</Text>}
+                        {canEdit && (
+                            <FileButton
+                                onChange={(file) => handleUploadCertificate(members, file)}
+                                accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
+                            >
+                                {(props) => (
+                                    <Button
+                                        {...props}
+                                        size="xs"
+                                        variant="light"
+                                        color="green"
+                                        leftSection={<Upload size={14} />}
+                                        loading={busy}
+                                    >
+                                        {documentHolders.length > 0 ? 'Replace' : 'Upload'}
+                                    </Button>
+                                )}
+                            </FileButton>
+                        )}
+                        {canEdit && documentHolders.length > 0 && (
+                            <Button
+                                size="xs"
+                                variant="light"
+                                color="red"
+                                leftSection={<Trash size={14} />}
+                                loading={busy}
+                                onClick={() => handleClearCertificateDocument(members)}
+                            >
+                                Remove
+                            </Button>
+                        )}
+                        {documentHolders.length === 0 && !canEdit && <Text size="xs" c="dimmed">—</Text>}
+                    </Group>
+                </Table.Td>
+                {canEdit && (
+                    <Table.Td>
+                        <Button
+                            size="xs"
+                            color="green"
+                            leftSection={<Save size={14} />}
+                            loading={busy}
+                            onClick={() => handleSaveCertificate(members)}
+                        >
+                            Save
+                        </Button>
+                    </Table.Td>
+                )}
+            </Table.Tr>
+        );
+    };
 
     return (
         <Box mb="xl" pos="relative">
@@ -630,7 +1054,18 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                                                 {g.displayHeader}
                                             </Table.Td>
                                         </Table.Tr>
-                                        {g.items.map((record) => (
+                                        {g.items.map((record) => {
+                                            const block = certificateBlockFor(record.sortOrder);
+                                            if (block) {
+                                                const members = block.orders
+                                                    .map((order) => g.items.find((item) => item.sortOrder === order))
+                                                    .filter((item): item is InHouseRecord => !!item);
+                                                if (members.length === block.orders.length) {
+                                                    if (record.sortOrder !== block.orders[0]) return null;
+                                                    return renderCertificateRow(block.label, members);
+                                                }
+                                            }
+                                            return (
                                             <Table.Tr key={record.id}>
                                                 <Table.Td>
                                                     <Text size="sm" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
@@ -732,7 +1167,8 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                                                     </Table.Td>
                                                 )}
                                             </Table.Tr>
-                                        ))}
+                                            );
+                                        })}
                                     </Fragment>
                                 ))}
                             </Table.Tbody>
@@ -740,6 +1176,27 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                     </Table.ScrollContainer>
                 </Paper>
             )}
+            <Modal
+                opened={!!groupConfirm}
+                onClose={() => setGroupConfirm(null)}
+                title={groupConfirm?.title || 'Confirm'}
+                centered
+            >
+                <Stack gap="sm">
+                    <Text size="sm">
+                        Each course stays as its own record. The values below will be replaced on all 8.
+                    </Text>
+                    {groupConfirm?.lines.map((line) => (
+                        <Text key={line} size="sm" fw={600}>{line}</Text>
+                    ))}
+                    <Group justify="flex-end">
+                        <Button variant="default" onClick={() => setGroupConfirm(null)}>Cancel</Button>
+                        <Button color="red" onClick={() => groupConfirm && void groupConfirm.run()}>
+                            {groupConfirm?.confirmLabel || 'Continue'}
+                        </Button>
+                    </Group>
+                </Stack>
+            </Modal>
             <Modal
                 opened={!!viewer}
                 onClose={closeViewer}
@@ -753,6 +1210,11 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                     <Box style={{ height: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Text c="dimmed">Opening document...</Text>
                     </Box>
+                ) : viewer?.kind === 'docx' ? (
+                    <Box
+                        ref={docxHostRef}
+                        style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#fff', padding: 12, height: '75vh' }}
+                    />
                 ) : viewer?.kind === 'image' && viewer.url ? (
                     <Box style={{ height: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
                         <img src={viewer.url} alt={viewer.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />

@@ -942,16 +942,16 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                 <Stack gap="md" style={{ position: 'relative' }}>
                     <LoadingOverlay visible={sendingReference} />
                     <TextInput
-                        label="Reference Name"
-                        placeholder="Enter reference's full name"
+                        label="Referee's Name"
+                        placeholder="Enter referee's full name"
                         required
                         value={referenceFormData.name}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, name: e.target.value })}
                     />
                     <TextInput
-                        label="Reference Email"
+                        label="Referee's Email"
                         type="email"
-                        placeholder="reference@example.com"
+                        placeholder="referee@example.com"
                         required
                         value={referenceFormData.email}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}
@@ -1114,17 +1114,8 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                         <Paper mt="lg" p="md" withBorder style={{ background: '#fffacd' }}>
                                 <Title order={5} mb="sm">Office use only</Title>
                                 <Stack gap="sm">
-                                    <TextInput label="Reference verified via email by Name" value={officeUse.verifiedBy} onChange={(e) => setOfficeUse({ ...officeUse, verifiedBy: e.target.value })} />
-                                    {selectedReceivedRef.referenceType !== 'personal' && (
-                                        <>
-                                            <TextInput label="Verbal Reference Taken By" value={officeUse.verbalTakenBy} onChange={(e) => setOfficeUse({ ...officeUse, verbalTakenBy: e.target.value })} />
-                                            <Text size="xs" c="dimmed">Only if it is not possible by email or by post</Text>
-                                        </>
-                                    )}
+                                    <TextInput label="Reference verified by Name" value={officeUse.verifiedBy} onChange={(e) => setOfficeUse({ ...officeUse, verifiedBy: e.target.value })} />
                                     <TextInput label="Date" type="date" value={officeUse.date} onChange={(e) => setOfficeUse({ ...officeUse, date: e.target.value })} />
-                                    {selectedReceivedRef.referenceType !== 'personal' && (
-                                        <TextInput label="Reason Stated" value={officeUse.reasonStated} onChange={(e) => setOfficeUse({ ...officeUse, reasonStated: e.target.value })} />
-                                    )}
                                     <Textarea label="Additional Note" minRows={3} value={officeUse.note} onChange={(e) => setOfficeUse({ ...officeUse, note: e.target.value })} />
                                     <Group justify="flex-end">
                                         <Button loading={savingOfficeUse} onClick={async () => {
