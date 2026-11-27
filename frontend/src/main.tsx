@@ -297,11 +297,6 @@ const GlobalStyles = () => (
         background-color: #E2E1E8;
       }
 
-      .mantine-Card-root,
-      .mantine-Paper-root {
-        position: relative;
-      }
-
       .mantine-Button-root[data-variant="filled"] {
         background: #139639 !important;
         background-color: #139639 !important;
@@ -329,52 +324,6 @@ const GlobalStyles = () => (
 
       .mantine-Button-root[data-disabled="true"] {
         opacity: 0.35;
-      }
-
-      .mantine-Card-root::before, .mantine-Paper-root::before {
-        content: "";
-        position: absolute;
-        top: 8px;
-        right: 8px;
-        width: 10px;
-        height: 10px;
-        background: rgba(38, 127, 186, 0.35);
-        clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-        pointer-events: none;
-      }
-
-      .mantine-Card-root::after, .mantine-Paper-root::after {
-        content: "";
-        position: absolute;
-        bottom: 8px;
-        left: 8px;
-        width: 12px;
-        height: 12px;
-        background: rgba(19, 150, 57, 0.2);
-        clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%);
-        pointer-events: none;
-      }
-
-      .ilc-triangle-accent::before {
-        content: "";
-        position: absolute;
-        inset: 10px auto auto 10px;
-        width: 12px;
-        height: 12px;
-        background: rgba(38, 127, 186, 0.35);
-        clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-        pointer-events: none;
-      }
-
-      .ilc-hex-accent::after {
-        content: "";
-        position: absolute;
-        inset: auto 10px 10px auto;
-        width: 14px;
-        height: 14px;
-        background: rgba(19, 150, 57, 0.2);
-        clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%);
-        pointer-events: none;
       }
     `}
   </style>

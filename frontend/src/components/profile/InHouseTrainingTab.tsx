@@ -298,10 +298,12 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
         run: () => Promise<void>;
     }>(null);
     const [activeFilters, setActiveFilters] = useState<string[]>(['all']);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending'>('all');
 
     const toggleFilter = (value: string) => {
         if (value === 'all') {
             setActiveFilters(['all']);
+            setStatusFilter('all');
             return;
         }
         setActiveFilters((prev) => {
@@ -751,7 +753,14 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
     const filteredRecords = (activeFilters.includes('all')
         ? records
         : records.filter((r) => activeFilters.includes(resolveFilterGroup(r) ?? ''))
-    ).slice().sort((a, b) => a.sortOrder - b.sortOrder);
+    )
+        .filter((r) => {
+            if (statusFilter === 'completed') return r.status === 'completed';
+            if (statusFilter === 'pending') return r.status !== 'completed';
+            return true;
+        })
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder);
 
     // Group by group+categoryHeader (unique per year) so refresher blocks never merge
     const grouped: { key: string; displayHeader: string; items: InHouseRecord[] }[] = [];
@@ -1021,6 +1030,24 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                                         {opt.label}
                                     </Button>
                                 ))}
+                                <Button
+                                    size="xs"
+                                    variant={statusFilter === 'completed' ? 'filled' : 'light'}
+                                    color={statusFilter === 'completed' ? 'green' : 'gray'}
+                                    onClick={() => setStatusFilter('completed')}
+                                    style={{ borderRadius: 20 }}
+                                >
+                                    Completed
+                                </Button>
+                                <Button
+                                    size="xs"
+                                    variant={statusFilter === 'pending' ? 'filled' : 'light'}
+                                    color={statusFilter === 'pending' ? 'green' : 'gray'}
+                                    onClick={() => setStatusFilter('pending')}
+                                    style={{ borderRadius: 20 }}
+                                >
+                                    Pending
+                                </Button>
                             </Group>
                         </Box>
                     </Box>

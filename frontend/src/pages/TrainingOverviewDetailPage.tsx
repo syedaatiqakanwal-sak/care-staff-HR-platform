@@ -417,7 +417,7 @@ export function TrainingOverviewDetailPage() {
                         onClick={() => navigate('/dashboard/training-overview')}
                         styles={{ root: { color: '#cbd5e1' } }}
                     >
-                        ← Back to Training Overview
+                        Back to Training Overview
                     </Button>
                     <Button
                         variant="filled"
@@ -462,26 +462,38 @@ export function TrainingOverviewDetailPage() {
                 </Group>
 
                 <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-                    <Paper p="md" radius="md" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}>
+                    <Box p="md" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}>
                         <Text size="xs" fw={800} tt="uppercase" c="gray.4" mb={8}>
                             Standard
                         </Text>
-                        <Group gap="lg">
-                            <Text size="sm" fw={700}>Enrolled {staff?.standard.total ?? 0}</Text>
-                            <Text size="sm" fw={700} c={GREEN}>✅ {staff?.standard.completed ?? 0}</Text>
-                            <Text size="sm" fw={700} c={PENDING_ORANGE}>⏳ {staff?.standard.pending ?? 0}</Text>
+                        <Group gap="lg" wrap="wrap">
+                            <Text size="sm" fw={700} c="#ffffff">
+                                Enrolled {staff?.standard.total ?? 0}
+                            </Text>
+                            <Text size="sm" fw={700} c={GREEN}>
+                                ✅ {staff?.standard.completed ?? 0}
+                            </Text>
+                            <Text size="sm" fw={700} c={PENDING_ORANGE}>
+                                ⏳ {staff?.standard.pending ?? 0}
+                            </Text>
                         </Group>
-                    </Paper>
-                    <Paper p="md" radius="md" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}>
+                    </Box>
+                    <Box p="md" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}>
                         <Text size="xs" fw={800} tt="uppercase" c="gray.4" mb={8}>
                             In-House
                         </Text>
-                        <Group gap="lg">
-                            <Text size="sm" fw={700}>Enrolled {staff?.inhouse.total ?? 0}</Text>
-                            <Text size="sm" fw={700} c={GREEN}>✅ {staff?.inhouse.completed ?? 0}</Text>
-                            <Text size="sm" fw={700} c={PENDING_ORANGE}>⏳ {staff?.inhouse.pending ?? 0}</Text>
+                        <Group gap="lg" wrap="wrap">
+                            <Text size="sm" fw={700} c="#ffffff">
+                                Enrolled {staff?.inhouse.total ?? 0}
+                            </Text>
+                            <Text size="sm" fw={700} c={GREEN}>
+                                ✅ {staff?.inhouse.completed ?? 0}
+                            </Text>
+                            <Text size="sm" fw={700} c={PENDING_ORANGE}>
+                                ⏳ {staff?.inhouse.pending ?? 0}
+                            </Text>
                         </Group>
-                    </Paper>
+                    </Box>
                 </SimpleGrid>
             </Box>
 
