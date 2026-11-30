@@ -56,4 +56,13 @@ export class CreateUserDto {
     @IsOptional()
     @IsString()
     lcaNumber?: string;
+
+    /** Job type / title stored on staff_profiles.department */
+    @IsOptional()
+    @IsString()
+    department?: string;
+
+    @IsOptional()
+    @IsString()
+    startDate?: string;
 }

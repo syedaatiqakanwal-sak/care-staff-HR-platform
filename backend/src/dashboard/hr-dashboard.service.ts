@@ -15,6 +15,7 @@ const EMPTY_HR_STATS = {
   supervisionsDue: 0,
   appraisalsDue: 0,
   staffCompliancePercentage: 0,
+  fullyCompliantStaff: 0,
   totalUsers: 0,
   activeUsers: 0,
   inactiveUsers: 0,
@@ -63,6 +64,7 @@ export class HrDashboardService {
       supervisionsDue,
       appraisalsDue,
       staffCompliancePercentage,
+      fullyCompliantStaff,
     ] = await Promise.all([
       this.safeCount(
         'totalUsers',
@@ -198,20 +200,22 @@ export class HrDashboardService {
           )
         `,
       ),
+      // Due counts align with schedule notifications: incomplete forms with
+      // dateOfReview on or before today (due today + overdue).
       this.safeCount(
         'reviewsDue',
         `
         SELECT COUNT(*)::int AS count
-        FROM users u
-        INNER JOIN staff_profiles sp ON sp."userId" = u.id
-        WHERE u.role = 'STAFF'
-          AND COALESCE(sp.start_date, DATE(u."createdAt")) < CURRENT_DATE - INTERVAL '60 days'
-          AND NOT EXISTS (
-            SELECT 1
-            FROM review_forms rf
-            WHERE rf."staffId" = sp.id
-              AND rf."formType" = 'review'
-              AND rf."dateOfReview" >= CURRENT_DATE - INTERVAL '90 days'
+        FROM review_forms rf
+        WHERE rf."formType" = 'review'
+          AND rf."dateOfReview" IS NOT NULL
+          AND rf."dateOfReview" <= CURRENT_DATE
+          AND (
+            rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
+            OR (
+              rf."formSubType" NOT IN ('Appraisal Form 3 Self Review', 'Appraisal Form 4 Self Review')
+              AND (rf."reviewerSignature" IS NULL OR BTRIM(rf."reviewerSignature") = '')
+            )
           )
         `,
       ),
@@ -219,16 +223,16 @@ export class HrDashboardService {
         'supervisionsDue',
         `
         SELECT COUNT(*)::int AS count
-        FROM users u
-        INNER JOIN staff_profiles sp ON sp."userId" = u.id
-        WHERE u.role = 'STAFF'
-          AND COALESCE(sp.start_date, DATE(u."createdAt")) < CURRENT_DATE - INTERVAL '90 days'
-          AND NOT EXISTS (
-            SELECT 1
-            FROM review_forms rf
-            WHERE rf."staffId" = sp.id
-              AND rf."formType" = 'supervision'
-              AND rf."dateOfReview" >= CURRENT_DATE - INTERVAL '180 days'
+        FROM review_forms rf
+        WHERE rf."formType" = 'supervision'
+          AND rf."dateOfReview" IS NOT NULL
+          AND rf."dateOfReview" <= CURRENT_DATE
+          AND (
+            rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
+            OR (
+              rf."formSubType" NOT IN ('Appraisal Form 3 Self Review', 'Appraisal Form 4 Self Review')
+              AND (rf."reviewerSignature" IS NULL OR BTRIM(rf."reviewerSignature") = '')
+            )
           )
         `,
       ),
@@ -236,16 +240,16 @@ export class HrDashboardService {
         'appraisalsDue',
         `
         SELECT COUNT(*)::int AS count
-        FROM users u
-        INNER JOIN staff_profiles sp ON sp."userId" = u.id
-        WHERE u.role = 'STAFF'
-          AND COALESCE(sp.start_date, DATE(u."createdAt")) < CURRENT_DATE - INTERVAL '365 days'
-          AND NOT EXISTS (
-            SELECT 1
-            FROM review_forms rf
-            WHERE rf."staffId" = sp.id
-              AND rf."formType" = 'appraisal'
-              AND rf."dateOfReview" >= CURRENT_DATE - INTERVAL '365 days'
+        FROM review_forms rf
+        WHERE rf."formType" = 'appraisal'
+          AND rf."dateOfReview" IS NOT NULL
+          AND rf."dateOfReview" <= CURRENT_DATE
+          AND (
+            rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
+            OR (
+              rf."formSubType" NOT IN ('Appraisal Form 3 Self Review', 'Appraisal Form 4 Self Review')
+              AND (rf."reviewerSignature" IS NULL OR BTRIM(rf."reviewerSignature") = '')
+            )
           )
         `,
       ),
@@ -297,6 +301,48 @@ export class HrDashboardService {
         )
         SELECT ROUND(COALESCE(avg_compliance, 0))::int AS count
         FROM compliance
+        `,
+        [activeStatuses],
+      ),
+      this.safeCount(
+        'fullyCompliantStaff',
+        `
+        WITH staff_base AS (
+          SELECT
+            u.id AS user_id,
+            sp.id AS staff_profile_id,
+            sp."visaExpiryDate" AS visa_expiry
+          FROM users u
+          INNER JOIN staff_profiles sp ON sp."userId" = u.id
+          WHERE u.role = 'STAFF'
+            AND COALESCE(sp."employmentStatus"::text, 'ACTIVE') = ANY($1::text[])
+        )
+        SELECT COUNT(*)::int AS count
+        FROM staff_base sb
+        WHERE EXISTS (
+          SELECT 1 FROM dbs_records d WHERE d."staffId" = sb.staff_profile_id
+            AND (d."renewalDate" IS NULL OR d."renewalDate" >= CURRENT_DATE)
+        )
+          AND (sb.visa_expiry IS NULL OR sb.visa_expiry >= CURRENT_DATE)
+          AND NOT EXISTS (
+            SELECT 1 FROM training_records tr
+            WHERE tr."userId" = sb.user_id AND tr.status = 'PENDING'
+              AND (
+                (tr."dueDate" IS NOT NULL AND tr."dueDate" < CURRENT_DATE + INTERVAL '30 days')
+                OR (tr."dueDate" IS NULL AND tr."enrollmentDate" < NOW() - INTERVAL '30 days')
+              )
+          )
+          AND (
+            SELECT COUNT(*) FROM "references" r
+            WHERE r."staffId" = sb.staff_profile_id
+              AND r.status IN ('submitted', 'completed')
+          ) >= 2
+          AND EXISTS (
+            SELECT 1 FROM policy_reading_sessions prs
+            WHERE prs."staffId" = sb.staff_profile_id
+              AND prs.status = 'COMPLETED'
+              AND prs."endTime" >= NOW() - INTERVAL '90 days'
+          )
         `,
         [activeStatuses],
       ),
@@ -361,21 +407,45 @@ export class HrDashboardService {
                 AND tr.status = 'COMPLETED'
             )
         ) AS training_due,
-        (NOT EXISTS (
+        EXISTS (
           SELECT 1 FROM review_forms rf
           WHERE rf."staffId" = sp.id AND rf."formType" = 'review'
-            AND rf."dateOfReview" >= CURRENT_DATE - INTERVAL '90 days'
-        ) AND COALESCE(sp.start_date, DATE(u."createdAt")) < CURRENT_DATE - INTERVAL '60 days') AS review_due,
-        (NOT EXISTS (
+            AND rf."dateOfReview" IS NOT NULL
+            AND rf."dateOfReview" <= CURRENT_DATE
+            AND (
+              rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
+              OR (
+                rf."formSubType" NOT IN ('Appraisal Form 3 Self Review', 'Appraisal Form 4 Self Review')
+                AND (rf."reviewerSignature" IS NULL OR BTRIM(rf."reviewerSignature") = '')
+              )
+            )
+        ) AS review_due,
+        EXISTS (
           SELECT 1 FROM review_forms rf
           WHERE rf."staffId" = sp.id AND rf."formType" = 'supervision'
-            AND rf."dateOfReview" >= CURRENT_DATE - INTERVAL '180 days'
-        ) AND COALESCE(sp.start_date, DATE(u."createdAt")) < CURRENT_DATE - INTERVAL '90 days') AS supervision_due,
-        (NOT EXISTS (
+            AND rf."dateOfReview" IS NOT NULL
+            AND rf."dateOfReview" <= CURRENT_DATE
+            AND (
+              rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
+              OR (
+                rf."formSubType" NOT IN ('Appraisal Form 3 Self Review', 'Appraisal Form 4 Self Review')
+                AND (rf."reviewerSignature" IS NULL OR BTRIM(rf."reviewerSignature") = '')
+              )
+            )
+        ) AS supervision_due,
+        EXISTS (
           SELECT 1 FROM review_forms rf
           WHERE rf."staffId" = sp.id AND rf."formType" = 'appraisal'
-            AND rf."dateOfReview" >= CURRENT_DATE - INTERVAL '365 days'
-        ) AND COALESCE(sp.start_date, DATE(u."createdAt")) < CURRENT_DATE - INTERVAL '365 days') AS appraisal_due
+            AND rf."dateOfReview" IS NOT NULL
+            AND rf."dateOfReview" <= CURRENT_DATE
+            AND (
+              rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
+              OR (
+                rf."formSubType" NOT IN ('Appraisal Form 3 Self Review', 'Appraisal Form 4 Self Review')
+                AND (rf."reviewerSignature" IS NULL OR BTRIM(rf."reviewerSignature") = '')
+              )
+            )
+        ) AS appraisal_due
       FROM users u
       INNER JOIN staff_profiles sp ON sp."userId" = u.id
       WHERE u.role = 'STAFF'
@@ -456,6 +526,7 @@ export class HrDashboardService {
       supervisionsDue,
       appraisalsDue,
       staffCompliancePercentage,
+      fullyCompliantStaff,
       totalUsers: safeTotalUsers,
       activeUsers: safeTotalActive,
       inactiveUsers: safeTotalUsers - safeTotalActive,

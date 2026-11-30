@@ -103,6 +103,7 @@ export class StaffService {
         department?: string,
         lcaNumber?: string,
         middleName?: string,
+        startDate?: string | Date | null,
     ) {
         const profile = this.staffRepository.create({
             user,
@@ -113,6 +114,11 @@ export class StaffService {
             ilccsNumber,
             lcaNumber,
             department,
+            startDate: startDate
+                ? (typeof startDate === 'string'
+                    ? new Date(`${String(startDate).slice(0, 10)}T00:00:00.000Z`)
+                    : startDate)
+                : null,
         });
         return this.staffRepository.save(profile);
     }

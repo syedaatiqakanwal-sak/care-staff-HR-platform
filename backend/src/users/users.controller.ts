@@ -95,9 +95,10 @@ export class UsersController {
                 dto.lastName!.trim(),
                 dto.phone,
                 dto.ilccsNumber,
-                undefined,
+                dto.department?.trim() || undefined,
                 lcaNumber,
                 dto.middleName?.trim(),
+                dto.startDate?.trim() || undefined,
             );
         }
 
