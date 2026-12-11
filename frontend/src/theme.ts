@@ -107,6 +107,7 @@ export const theme: MantineThemeOverride = createTheme({
             defaultProps: {
                 radius: 'md',
                 size: 'md',
+                inputWrapperOrder: ['label', 'input', 'description', 'error'],
             },
             styles: () => ({
                 input: {
@@ -122,6 +123,7 @@ export const theme: MantineThemeOverride = createTheme({
             defaultProps: {
                 radius: 'md',
                 size: 'md',
+                inputWrapperOrder: ['label', 'input', 'description', 'error'],
             },
             styles: () => ({
                 input: {
@@ -132,6 +134,21 @@ export const theme: MantineThemeOverride = createTheme({
                     }
                 }
             })
-        }
+        },
+        Select: {
+            defaultProps: {
+                inputWrapperOrder: ['label', 'input', 'description', 'error'],
+            },
+        },
+        Textarea: {
+            defaultProps: {
+                inputWrapperOrder: ['label', 'input', 'description', 'error'],
+            },
+        },
+        NumberInput: {
+            defaultProps: {
+                inputWrapperOrder: ['label', 'input', 'description', 'error'],
+            },
+        },
     },
 });

@@ -30,6 +30,7 @@ export class ReferencesController {
             relationship?: string;
             yearsKnown?: string;
             message?: string;
+            companyEmailConfirmed?: boolean;
         },
         @Req() req: any,
     ) {
@@ -197,8 +198,13 @@ export class ReferencesController {
 
     @Delete(':id')
     @Roles(...MANAGEMENT_ROLES)
-    remove(@Param('id') id: string, @Req() req: { user: { userId: string; role: string } }) {
-        return this.referencesService.remove(id, req.user);
+    remove(
+        @Param('id') id: string,
+        @Req() req: { user: { userId: string; role: string } },
+        @Body() body?: { reason?: string },
+        @Query('reason') reasonQuery?: string,
+    ) {
+        return this.referencesService.remove(id, req.user, body?.reason ?? reasonQuery);
     }
 
     @Get(':id')
@@ -215,11 +221,12 @@ export class ReferencesController {
                     HttpStatus.NOT_FOUND
                 );
             }
+            const [flagged] = await this.referencesService.attachFlags([reference]);
             // Ensure all fields are included, especially submissionData
             return { 
                 success: true, 
                 reference: {
-                    ...reference,
+                    ...flagged,
                     submissionData: reference.submissionData || null,
                 }
             };

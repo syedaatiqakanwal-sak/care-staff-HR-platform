@@ -618,7 +618,18 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                         </Table.Td>
                         <Table.Td>
                           <Badge color={leaveStatusColor[row.status] || 'gray'} variant="light">
-                            {row.status}
+                            {row.status === 'REQUESTED'
+                              ? 'Requested'
+                              : row.status === 'APPROVED'
+                                ? 'Approved'
+                                : row.status === 'REJECTED'
+                                  ? 'Rejected'
+                                  : row.status === 'CANCELLED'
+                                    ? 'Cancelled'
+                                    : String(row.status || '')
+                                        .replace(/_/g, ' ')
+                                        .toLowerCase()
+                                        .replace(/\b\w/g, (c) => c.toUpperCase())}
                           </Badge>
                         </Table.Td>
                         <Table.Td maw={260}>
@@ -679,7 +690,16 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                             }
                             size="sm"
                           >
-                            {row.status}
+                            {row.status === 'PRESENT'
+                              ? 'Present'
+                              : row.status === 'ABSENT'
+                                ? 'Absent'
+                                : row.status === 'LATE'
+                                  ? 'Late'
+                                  : String(row.status || '')
+                                      .replace(/_/g, ' ')
+                                      .toLowerCase()
+                                      .replace(/\b\w/g, (c) => c.toUpperCase())}
                           </Badge>
                         </Table.Td>
                         <Table.Td>

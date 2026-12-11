@@ -67,6 +67,6 @@
         content: 'Average';
     }
     .ref-ratings td:nth-child(5)::before {
-        content: 'Unable to comment';
+        content: 'Unable to Comment';
     }
 }

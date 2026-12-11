@@ -8,7 +8,6 @@ import {
     Group,
     Modal,
     Paper,
-    SegmentedControl,
     SimpleGrid,
     Skeleton,
     Stack,
@@ -25,23 +24,18 @@ import { AddStaffModal } from './AddStaffModal';
 import { useRole } from '../hooks/useRole';
 import api from '../utils/api';
 import { fetchAuthorizedImageObjectUrl } from '../utils/authImage';
+import { employmentStatusLabel } from '../utils/employmentStatus';
 
 const BRAND_GREEN = '#139639';
-const BRAND_BLUE = '#267FBA';
 const PAGE_SIZE = 12;
-
-const CARD_GRADIENTS = [
-    { bg: `linear-gradient(145deg, ${BRAND_GREEN} 0%, #0e7a2d 100%)`, shadow: 'rgba(19, 150, 57, 0.3)' },
-    { bg: `linear-gradient(145deg, ${BRAND_BLUE} 0%, ${BRAND_BLUE} 100%)`, shadow: 'rgba(38, 127, 186, 0.3)' },
-    { bg: `linear-gradient(145deg, ${BRAND_BLUE} 0%, #1d6a9e 100%)`, shadow: 'rgba(38, 127, 186, 0.3)' },
-];
 
 const METRIC_FILTER_LABELS: Record<string, string> = {
     active: 'Total Active',
-    new_starters: 'New Starters',
-    on_shadow: 'On Shadow',
+    new_starters: 'New starters (last 90 days)',
+    on_shadow: 'ON SHADOW',
     dbs_expiring: 'DBS Expiring',
     dbs_declaration_due: 'DBS Declaration Due',
+    missing_dbs: 'Missing DBS',
     share_code_expiring: 'Share Code Expiring',
     visa_expiring: 'Visa Expiring',
     training_due: 'Training Due',
@@ -265,10 +259,12 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
     );
 
     const counts = useMemo(() => {
-        const total = directoryStaff.length;
         const active = directoryStaff.filter((s) => s.isActive).length;
         const inactive = directoryStaff.filter((s) => !s.isActive).length;
-        return { total, active, inactive, archived: archivedRows.length };
+        const archived = archivedRows.length;
+        // All = active + inactive only (archived appear only on the Archived tab)
+        const total = active + inactive;
+        return { total, active, inactive, archived };
     }, [directoryStaff, archivedRows]);
 
     const combinedSearch = debouncedSearch || searchQuery.trim().toLowerCase();
@@ -294,7 +290,11 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
         });
     }, [archivedRows, combinedSearch]);
 
-    const listed = statusTab === 'archived' ? filteredArchived : filteredStaff;
+    const listed = useMemo(() => {
+        if (statusTab === 'archived') return filteredArchived;
+        // All / Active / Inactive — never include archived staff
+        return filteredStaff;
+    }, [statusTab, filteredStaff, filteredArchived]);
 
     useEffect(() => {
         setVisibleCount(PAGE_SIZE);
@@ -482,10 +482,59 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
         }
     };
 
+    const statusTabs = [
+        { label: `All (${counts.total})`, value: 'all' },
+        { label: `Active (${counts.active})`, value: 'active' },
+        { label: `Inactive (${counts.inactive})`, value: 'inactive' },
+        { label: `Archived (${counts.archived})`, value: 'archived' },
+    ];
+
     return (
-        <Box p="md" pb={24}>
+        <Box style={{ padding: '12px 16px 24px', overflowX: 'hidden', overflowY: 'auto' }}>
+            <style>{`
+                .staff-directory-grid {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+                    gap: 16px;
+                    align-items: stretch;
+                    overflow: visible;
+                }
+                .staff-status-tabs {
+                    display: flex;
+                    gap: 8px;
+                    flex-wrap: wrap;
+                }
+                .staff-status-tab {
+                    background: #f1f5f1;
+                    border: 1px solid #d1e8d1;
+                    border-radius: 20px;
+                    padding: 6px 16px;
+                    font-size: 13px;
+                    font-weight: 500;
+                    color: #444;
+                    cursor: pointer;
+                    font-family: inherit;
+                    line-height: 1.3;
+                    transition: background 0.15s ease, border-color 0.15s ease;
+                }
+                .staff-status-tab:hover {
+                    background: #e2f0e2;
+                    border-color: #2d7a4f;
+                }
+                .staff-status-tab[data-active="true"] {
+                    background: #2d7a4f;
+                    border: 1px solid #2d7a4f;
+                    color: #ffffff;
+                    font-weight: 600;
+                }
+                .staff-status-tab[data-active="true"]:hover {
+                    background: #2d7a4f;
+                    border-color: #2d7a4f;
+                    color: #ffffff;
+                }
+            `}</style>
             <Container size="xl" p={0}>
-                <Group justify="space-between" align="flex-end" mb="lg" wrap="wrap">
+                <Group justify="space-between" align="flex-end" mb={8} wrap="wrap">
                     <Box>
                         <Group align="center" gap="xs" mb={4}>
                             <ThemeIcon variant="light" size="md" radius="md" color="brandGreen.6">
@@ -504,9 +553,6 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                 </Text>
                             )}
                         </Title>
-                        <Text c="dimmed" size="sm" mt={4}>
-                            Browse and manage staff profiles.
-                        </Text>
                     </Box>
                     <Button
                         color="brandGreen.6"
@@ -517,54 +563,55 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                     </Button>
                 </Group>
 
-                <Paper p="md" radius="lg" withBorder mb="lg">
-                    <Stack gap="md">
-                        <TextInput
-                            placeholder="Search by name, staff number, or email…"
-                            leftSection={<Search size={18} />}
-                            value={localSearch}
-                            onChange={(e) => setLocalSearch(e.currentTarget.value)}
-                            size="md"
-                            radius="md"
-                        />
-                        <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-                            <SegmentedControl
-                                value={statusTab}
-                                onChange={setStatusTab}
-                                data={[
-                                    { label: `All (${counts.total})`, value: 'all' },
-                                    { label: `Active (${counts.active})`, value: 'active' },
-                                    { label: `Inactive (${counts.inactive})`, value: 'inactive' },
-                                    { label: `Archived (${counts.archived})`, value: 'archived' },
-                                ]}
-                                radius="xl"
-                                color="brandBlue"
-                            />
-                            {listFilter && (
-                                <Group gap="xs">
-                                    <Badge size="lg" color="brandBlue.6" variant="light">
-                                        {METRIC_FILTER_LABELS[listFilter] || listFilter}
-                                    </Badge>
-                                    <Button variant="subtle" size="xs" onClick={clearListFilter}>
-                                        Clear filter
-                                    </Button>
-                                </Group>
-                            )}
+                <Box mb={6}>
+                    <TextInput
+                        placeholder="Search by name, staff number, or email…"
+                        leftSection={<Search size={18} />}
+                        value={localSearch}
+                        onChange={(e) => setLocalSearch(e.currentTarget.value)}
+                        size="md"
+                        radius="md"
+                        style={{ maxWidth: 480 }}
+                        styles={{ root: { maxWidth: 480 } }}
+                    />
+                </Box>
+
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm" mb={12}>
+                    <Box className="staff-status-tabs">
+                        {statusTabs.map((tab) => (
+                            <button
+                                key={tab.value}
+                                type="button"
+                                className="staff-status-tab"
+                                data-active={statusTab === tab.value}
+                                onClick={() => setStatusTab(tab.value)}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </Box>
+                    {listFilter && (
+                        <Group gap="xs">
+                            <Badge size="lg" color="brandBlue.6" variant="light">
+                                {METRIC_FILTER_LABELS[listFilter] || listFilter}
+                            </Badge>
+                            <Button variant="subtle" size="xs" onClick={clearListFilter}>
+                                Clear filter
+                            </Button>
                         </Group>
-                    </Stack>
-                </Paper>
+                    )}
+                </Group>
 
                 {loading ? (
-                    <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
-                        {Array.from({ length: 6 }).map((_, i) => (
-                            <Skeleton key={i} height={220} radius="lg" />
+                    <SimpleGrid cols={{ base: 2, sm: 3, lg: 4 }} spacing={16}>
+                        {Array.from({ length: 8 }).map((_, i) => (
+                            <Skeleton key={i} height={180} radius={12} />
                         ))}
                     </SimpleGrid>
                 ) : visibleStaff.length > 0 ? (
                     <>
-                        <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
-                            {visibleStaff.map((member, index) => {
-                                const style = CARD_GRADIENTS[index % CARD_GRADIENTS.length];
+                        <Box className="staff-directory-grid">
+                            {visibleStaff.map((member) => {
                                 const name = member.kind === 'no_profile' ? member.email : staffDisplayName(member);
                                 const initials = name
                                     .split(' ')
@@ -572,152 +619,292 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                     .join('')
                                     .toUpperCase()
                                     .slice(0, 2);
+                                const rawStatus = member.employmentStatus || 'ACTIVE';
+                                const statusLabel =
+                                    member.kind === 'no_profile'
+                                        ? 'No profile'
+                                        : member.kind === 'archived' || member.employmentStatus === 'LEAVER'
+                                          ? 'Archived'
+                                          : employmentStatusLabel(rawStatus);
+                                const statusColor =
+                                    member.kind === 'no_profile'
+                                        ? 'gray'
+                                        : member.kind === 'archived' || member.employmentStatus === 'LEAVER'
+                                          ? 'gray'
+                                          : rawStatus === 'ACTIVE'
+                                            ? 'green'
+                                            : rawStatus === 'ON_SHADOW'
+                                              ? 'blue'
+                                              : 'teal';
 
                                 return (
                                     <Paper
                                         key={member.id}
-                                        p={0}
-                                        radius="lg"
+                                        radius={12}
                                         style={{
-                                            overflow: 'hidden',
-                                            background: style.bg,
-                                            boxShadow: `0 10px 40px ${style.shadow}`,
+                                            position: 'relative',
+                                            background: '#ffffff',
+                                            borderRadius: 12,
+                                            padding: '16px 16px 0',
+                                            boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+                                            border: 'none',
                                             display: 'flex',
                                             flexDirection: 'column',
-                                            minHeight: 220,
+                                            height: '100%',
+                                            minHeight: 180,
                                         }}
                                     >
-                                        <Box p="md" style={{ flex: 1 }}>
-                                            <Group justify="space-between" align="flex-start" mb="sm" wrap="nowrap">
-                                                <Avatar
-                                                    size={52}
-                                                    radius="md"
-                                                    src={profilePictureUrls[member.id]}
-                                                    styles={{ placeholder: { color: 'white', fontWeight: 800 } }}
-                                                >
-                                                    {initials}
-                                                </Avatar>
-                                                <Stack gap={4} align="flex-end">
-                                                    <Badge
-                                                        size="sm"
-                                                        variant="filled"
+                                        <Badge
+                                            size="sm"
+                                            variant="filled"
+                                            color={statusColor}
+                                            style={{
+                                                position: 'absolute',
+                                                top: 12,
+                                                right: 12,
+                                                fontWeight: 700,
+                                                zIndex: 1,
+                                            }}
+                                        >
+                                            {statusLabel}
+                                        </Badge>
+                                        {!member.isActive && member.kind !== 'archived' && member.kind !== 'no_profile' && (
+                                            <Badge
+                                                size="xs"
+                                                color="gray"
+                                                variant="light"
+                                                style={{
+                                                    position: 'absolute',
+                                                    top: 36,
+                                                    right: 12,
+                                                    zIndex: 1,
+                                                }}
+                                            >
+                                                Account inactive
+                                            </Badge>
+                                        )}
+
+                                        <Box
+                                            style={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: 12,
+                                                height: 80,
+                                                overflow: 'hidden',
+                                                paddingRight: 88,
+                                                flexShrink: 0,
+                                            }}
+                                        >
+                                            <Box
+                                                style={{
+                                                    width: 56,
+                                                    height: 56,
+                                                    minWidth: 56,
+                                                    minHeight: 56,
+                                                    borderRadius: '50%',
+                                                    overflow: 'hidden',
+                                                    flexShrink: 0,
+                                                }}
+                                            >
+                                                {profilePictureUrls[member.id] ? (
+                                                    <img
+                                                        src={profilePictureUrls[member.id]}
+                                                        alt=""
                                                         style={{
-                                                            backgroundColor: 'rgba(0, 0, 0, 0.15)',
-                                                            color: 'white',
-                                                            fontWeight: 700,
+                                                            width: '56px',
+                                                            height: '56px',
+                                                            minWidth: '56px',
+                                                            minHeight: '56px',
+                                                            maxWidth: '56px',
+                                                            maxHeight: '56px',
+                                                            objectFit: 'cover',
+                                                            objectPosition: 'center top',
+                                                            borderRadius: '50%',
+                                                            flexShrink: 0,
+                                                            display: 'block',
+                                                        }}
+                                                    />
+                                                ) : (
+                                                    <Avatar
+                                                        size={56}
+                                                        radius="xl"
+                                                        style={{
+                                                            width: '56px',
+                                                            height: '56px',
+                                                            minWidth: '56px',
+                                                            minHeight: '56px',
+                                                            maxWidth: '56px',
+                                                            maxHeight: '56px',
+                                                            borderRadius: '50%',
+                                                            flexShrink: 0,
+                                                            display: 'block',
+                                                        }}
+                                                        styles={{
+                                                            root: {
+                                                                width: '56px',
+                                                                height: '56px',
+                                                                minWidth: '56px',
+                                                                minHeight: '56px',
+                                                                maxWidth: '56px',
+                                                                maxHeight: '56px',
+                                                                borderRadius: '50%',
+                                                                overflow: 'hidden',
+                                                            },
+                                                            placeholder: {
+                                                                width: '56px',
+                                                                height: '56px',
+                                                                borderRadius: '50%',
+                                                                color: BRAND_GREEN,
+                                                                fontWeight: 800,
+                                                                background: 'rgba(19, 150, 57, 0.1)',
+                                                            },
                                                         }}
                                                     >
-                                                        {member.kind === 'no_profile'
-                                                            ? 'No profile'
-                                                            : member.kind === 'archived' || member.employmentStatus === 'LEAVER'
-                                                              ? 'Archived'
-                                                              : member.employmentStatus || 'ACTIVE'}
-                                                    </Badge>
-                                                    {!member.isActive && member.kind !== 'archived' && member.kind !== 'no_profile' && (
-                                                        <Badge size="xs" color="gray" variant="light">
-                                                            Account inactive
-                                                        </Badge>
-                                                    )}
-                                                </Stack>
-                                            </Group>
-                                            <Text size="md" fw={800} c="white" lineClamp={2} mb={4}>
-                                                {name}
-                                            </Text>
-                                            <Text size="xs" c="white" opacity={0.85} fw={600} lineClamp={1}>
-                                                {member.department || 'Staff'}
-                                            </Text>
-                                            <Text size="xs" c="white" opacity={0.75} mt={4}>
-                                                Staff Number: {displayId(member)}
-                                            </Text>
+                                                        {initials}
+                                                    </Avatar>
+                                                )}
+                                            </Box>
+                                            <Box
+                                                style={{
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    gap: 2,
+                                                    minWidth: 0,
+                                                    flex: 1,
+                                                    overflow: 'hidden',
+                                                }}
+                                            >
+                                                <Text
+                                                    fw={700}
+                                                    style={{
+                                                        fontSize: 15,
+                                                        color: '#111',
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap',
+                                                        maxWidth: '100%',
+                                                    }}
+                                                >
+                                                    {name}
+                                                </Text>
+                                                <Text
+                                                    style={{
+                                                        fontSize: 13,
+                                                        color: '#555',
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap',
+                                                        maxWidth: '100%',
+                                                    }}
+                                                >
+                                                    {member.department?.trim() || 'Job type not set'}
+                                                </Text>
+                                                <Text
+                                                    style={{
+                                                        fontSize: 12,
+                                                        color: '#888',
+                                                        overflow: 'hidden',
+                                                        textOverflow: 'ellipsis',
+                                                        whiteSpace: 'nowrap',
+                                                        maxWidth: '100%',
+                                                    }}
+                                                >
+                                                    Staff Number: {displayId(member)}
+                                                </Text>
+                                            </Box>
                                         </Box>
+
                                         <Box
-                                            p="sm"
-                                            bg="rgba(0,0,0,0.12)"
-                                            style={{ borderTop: '1px solid rgba(255,255,255,0.12)' }}
+                                            style={{
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: 8,
+                                                marginTop: 'auto',
+                                                padding: '12px 0 16px',
+                                            }}
                                         >
-                                            <Stack gap="xs">
-                                                {member.kind !== 'no_profile' && (
+                                            {member.kind !== 'no_profile' ? (
                                                 <Button
                                                     component={Link}
                                                     to={`/dashboard/staff/${member.id}`}
-                                                    variant="filled"
+                                                    variant="outline"
+                                                    color="brandGreen.6"
                                                     size="xs"
                                                     fullWidth
                                                     rightSection={<ChevronRight size={14} />}
                                                     styles={{
                                                         root: {
-                                                            backgroundColor: 'rgba(255,255,255,0.22)',
-                                                            border: '1px solid rgba(255,255,255,0.35)',
-                                                            color: 'white',
+                                                            height: 36,
                                                             fontWeight: 700,
+                                                            borderColor: BRAND_GREEN,
+                                                            color: BRAND_GREEN,
                                                         },
                                                     }}
                                                 >
                                                     View Profile
                                                 </Button>
-                                                )}
-                                                {isStrictAdmin && canMutate && member.id !== currentUserId && statusTab !== 'archived' && (
-                                                    <Button
-                                                        variant="filled"
-                                                        size="xs"
-                                                        color="red"
-                                                        fullWidth
-                                                        onClick={() => setArchiveTarget(member)}
-                                                        styles={{
-                                                            root: {
-                                                                backgroundColor: 'rgba(180, 0, 0, 0.35)',
-                                                                color: 'white',
-                                                                fontWeight: 700,
-                                                            },
-                                                        }}
-                                                    >
-                                                        Archive
-                                                    </Button>
-                                                )}
-                                                {isStrictAdmin && canMutate && member.id !== currentUserId && member.kind === 'archived' && (
-                                                    <Button
-                                                        variant="filled"
-                                                        size="xs"
-                                                        fullWidth
-                                                        onClick={() => setRestoreTarget(member)}
-                                                        styles={{
-                                                            root: {
-                                                                backgroundColor: 'rgba(255,255,255,0.22)',
-                                                                color: 'white',
-                                                                fontWeight: 700,
-                                                            },
-                                                        }}
-                                                    >
-                                                        Restore
-                                                    </Button>
-                                                )}
-                                                {isStrictAdmin && canMutate && member.id !== currentUserId && statusTab === 'archived' && (
-                                                    <Button
-                                                        variant="filled"
-                                                        size="xs"
-                                                        color="red"
-                                                        fullWidth
-                                                        onClick={() => {
-                                                            setConfirmName('');
-                                                            setDeleteTarget(member);
-                                                        }}
-                                                        styles={{
-                                                            root: {
-                                                                backgroundColor: 'rgba(180, 0, 0, 0.35)',
-                                                                color: 'white',
-                                                                fontWeight: 700,
-                                                            },
-                                                        }}
-                                                    >
-                                                        Delete permanently
-                                                    </Button>
-                                                )}
-                                            </Stack>
+                                            ) : (
+                                                <Box style={{ height: 36, flexShrink: 0 }} aria-hidden />
+                                            )}
+                                            {isStrictAdmin && canMutate && member.id !== currentUserId && statusTab !== 'archived' && (
+                                                <Button
+                                                    variant="filled"
+                                                    size="xs"
+                                                    color="red"
+                                                    fullWidth
+                                                    onClick={() => setArchiveTarget(member)}
+                                                    styles={{
+                                                        root: {
+                                                            height: 36,
+                                                            fontWeight: 700,
+                                                        },
+                                                    }}
+                                                >
+                                                    Archive
+                                                </Button>
+                                            )}
+                                            {isStrictAdmin && canMutate && member.id !== currentUserId && member.kind === 'archived' && (
+                                                <Button
+                                                    variant="outline"
+                                                    size="xs"
+                                                    fullWidth
+                                                    color="brandGreen.6"
+                                                    onClick={() => setRestoreTarget(member)}
+                                                    styles={{
+                                                        root: {
+                                                            height: 36,
+                                                            fontWeight: 700,
+                                                        },
+                                                    }}
+                                                >
+                                                    Restore
+                                                </Button>
+                                            )}
+                                            {isStrictAdmin && canMutate && member.id !== currentUserId && statusTab === 'archived' && (
+                                                <Button
+                                                    variant="filled"
+                                                    size="xs"
+                                                    color="red"
+                                                    fullWidth
+                                                    onClick={() => {
+                                                        setConfirmName('');
+                                                        setDeleteTarget(member);
+                                                    }}
+                                                    styles={{
+                                                        root: {
+                                                            height: 36,
+                                                            fontWeight: 700,
+                                                        },
+                                                    }}
+                                                >
+                                                    Delete permanently
+                                                </Button>
+                                            )}
                                         </Box>
                                     </Paper>
                                 );
                             })}
-                        </SimpleGrid>
+                        </Box>
                         {hasMore && (
                             <Group justify="center" mt="xl">
                                 <Button

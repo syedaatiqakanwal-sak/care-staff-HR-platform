@@ -8,6 +8,7 @@ const EMPTY_HR_STATS = {
   staffOnShadow: 0,
   dbsExpiringSoon: 0,
   dbsDeclarationDue: 0,
+  missingDbsStaff: 0,
   shareCodeExpiring: 0,
   visaExpiringSoon: 0,
   trainingDue: 0,
@@ -57,6 +58,7 @@ export class HrDashboardService {
       staffOnShadow,
       dbsExpiringSoon,
       dbsDeclarationDue,
+      missingDbsStaff,
       shareCodeExpiring,
       visaExpiringSoon,
       trainingDue,
@@ -93,8 +95,10 @@ export class HrDashboardService {
         FROM users u
         INNER JOIN staff_profiles sp ON sp."userId" = u.id
         WHERE u.role = 'STAFF'
+          AND COALESCE(sp."employmentStatus"::text, 'ACTIVE') = ANY($1::text[])
           AND COALESCE(sp.start_date, DATE(u."createdAt")) >= CURRENT_DATE - INTERVAL '90 days'
         `,
+        [activeStatuses],
       ),
       this.safeCount(
         'staffOnShadow',
@@ -148,6 +152,19 @@ export class HrDashboardService {
           )
         `,
         [declarationWarnDays],
+      ),
+      this.safeCount(
+        'missingDbsStaff',
+        `
+        SELECT COUNT(*)::int AS count
+        FROM users u
+        INNER JOIN staff_profiles sp ON sp."userId" = u.id
+        WHERE u.role = 'STAFF'
+          AND COALESCE(sp."employmentStatus"::text, 'ACTIVE') = 'ACTIVE'
+          AND NOT EXISTS (
+            SELECT 1 FROM dbs_records d WHERE d."staffId" = sp.id
+          )
+        `,
       ),
       this.safeCount(
         'shareCodeExpiring',
@@ -386,6 +403,9 @@ export class HrDashboardService {
               )
             )
         ) AS dbs_declaration_due,
+        NOT EXISTS (
+          SELECT 1 FROM dbs_records d WHERE d."staffId" = sp.id
+        ) AS missing_dbs,
         (sp."shareCode" IS NOT NULL
           AND TRIM(sp."shareCode") <> ''
           AND sp."visaExpiryDate" IS NOT NULL
@@ -468,6 +488,7 @@ export class HrDashboardService {
       const filters: string[] = [];
       if (row.dbs_expiring) filters.push('dbs_expiring');
       if (row.dbs_declaration_due) filters.push('dbs_declaration_due');
+      if (row.missing_dbs && row.is_active) filters.push('missing_dbs');
       if (row.share_code_expiring) filters.push('share_code_expiring');
       if (row.visa_expiring) filters.push('visa_expiring');
       if (row.training_due) filters.push('training_due');
@@ -479,11 +500,12 @@ export class HrDashboardService {
       }
       if (row.is_active) filters.push('active');
       else filters.push('inactive');
-      // Match newStarters count: COALESCE(start_date, createdAt) within last 90 days
+      // Match newStarters count: ACTIVE only + COALESCE(start_date, createdAt) within last 90 days
       const ninetyDaysAgo = new Date();
       ninetyDaysAgo.setHours(0, 0, 0, 0);
       ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
       if (
+        employmentStatus === 'ACTIVE' &&
         this.isWithinPeriod(
           row.startDate ? String(row.startDate) : null,
           row.createdAt ? String(row.createdAt) : null,
@@ -519,6 +541,7 @@ export class HrDashboardService {
       staffOnShadow,
       dbsExpiringSoon,
       dbsDeclarationDue,
+      missingDbsStaff,
       shareCodeExpiring,
       visaExpiringSoon,
       trainingDue,

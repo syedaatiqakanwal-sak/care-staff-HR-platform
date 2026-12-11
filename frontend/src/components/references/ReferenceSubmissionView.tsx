@@ -34,25 +34,25 @@ const PERSONAL_CRITERIA = [
 
 const PROFESSIONAL_CRITERIA_A = [
   'Attendance Record',
-  'Dignity and respect',
-  'Compassion, empathy, ability to empower others',
-  'Motivation, commitment and attitude to work',
-  'Learning and development interest',
-  'Team working ability',
-  'Lone working. Ability to work on Own initiative',
+  'Dignity and Respect',
+  'Compassion, Empathy, Ability to Empower Others',
+  'Motivation, Commitment and Attitude to Work',
+  'Learning and Development Interests',
+  'Team Working Ability',
+  'Lone Working — Ability to Work on Own Initiative',
 ];
 
 const PROFESSIONAL_CRITERIA_B = [
-  'Understanding and compliance with quality and safety',
+  'Understanding and Compliance with Quality and Safety',
   'Attitude',
   'Relationship with Colleagues & Peers',
-  'Ability to engage with clients, service users & their families',
-  'Overall contribution as a member of staff',
+  'Ability to Engage with Clients, Service Users & Their Families',
+  'Overall Contribution as a Member of Staff',
 ];
 
-const PERSONAL_RATINGS = ['Excellent', 'Good', 'Average', 'Unable to comment'];
+const PERSONAL_RATINGS = ['Excellent', 'Good', 'Average', 'Unable to Comment'];
 const PROFESSIONAL_RATINGS_A = ['Excellent', 'Good', 'Average', 'Unable to Comment'];
-const PROFESSIONAL_RATINGS_B = ['Excellent', 'Good', 'Average', 'Unable to comment'];
+const PROFESSIONAL_RATINGS_B = ['Excellent', 'Good', 'Average', 'Unable to Comment'];
 
 function isBlank(value: unknown): boolean {
   if (value === null || value === undefined) return true;
@@ -221,7 +221,13 @@ function CriteriaGrid({
           </Table.Thead>
           <Table.Tbody>
             {criteria.map((criterion) => {
-              const stored = ratings[criterion];
+              // Support legacy criterion keys saved before Title Case normalisation
+              const stored =
+                ratings[criterion] ??
+                ratings[criterion.replace(/ — /g, '. ').replace(/Interests$/i, 'interest')] ??
+                Object.entries(ratings).find(
+                  ([key]) => key.trim().toLowerCase() === criterion.trim().toLowerCase(),
+                )?.[1];
               const answered = !isBlank(stored);
               const known = options.some((option) => ratingsMatch(stored, option));
               return (
@@ -460,14 +466,14 @@ export function ReferenceSubmissionView({
             <Section>
               <Stack gap="lg">
                 <YesNoAnswer
-                  label="Was the Candidate subject to any formal form of performance management/safeguarding / disciplinary action within the last 12 months? Please tick (✔ or X) Appropriate"
+                  label="Was the Candidate subject to any formal form of performance management/safeguarding / disciplinary action within the last 12 months?"
                   value={data.performanceManagement}
                   color={theme.accent}
                   detailsLabel={data.performanceManagement === true ? 'If yes, please give further details:' : undefined}
                   details={data.performanceManagementDetails}
                 />
                 <YesNoAnswer
-                  label="Would you employ the Candidate again? Please tick (✔ or X) Appropriate"
+                  label="Would you employ the Candidate again?"
                   value={data.wouldEmployAgain}
                   color={theme.accent}
                   detailsLabel={data.wouldEmployAgain === false ? 'If No, please give further details:' : undefined}
@@ -484,7 +490,7 @@ export function ReferenceSubmissionView({
                 : "Please advise on the following aspects of the Candidate's Employment (where applicable) by ticking the relevant box to indicate the level in each category - please add any comments you feel appropriate."}
             </Text>
             <CriteriaGrid
-              title="Criteria: Fill in the circle that best matches the candidate's performance"
+              title="Criteria: Select the circle that best matches the candidate's performance."
               criteria={isPersonal ? PERSONAL_CRITERIA : PROFESSIONAL_CRITERIA_A}
               ratings={ratings}
               options={isPersonal ? PERSONAL_RATINGS : PROFESSIONAL_RATINGS_A}
@@ -493,7 +499,7 @@ export function ReferenceSubmissionView({
             {!isPersonal && (
               <Box mt="md">
                 <CriteriaGrid
-                  title="Criteria: Fill in the circle that best matches the candidate's performance"
+                  title="Criteria: Select the circle that best matches the candidate's performance."
                   criteria={PROFESSIONAL_CRITERIA_B}
                   ratings={ratings}
                   options={PROFESSIONAL_RATINGS_B}
@@ -551,10 +557,10 @@ export function ReferenceSubmissionView({
           {!isPersonal && (
             <Section>
               <Text size="sm" c="#3C4650" mb="sm" style={{ lineHeight: 1.5 }}>
-                We welcome any additional comments you may have below. Please include anything not previously mentioned which would help or hinder this person's application to Lets Care All; please include any in-house training:
+                Please share any further information that may support or affect this candidate&apos;s application to Lets Care All, including details of any in-house training completed.
               </Text>
               <Answer
-                label="Please provide any additional comments here (continue on an additional sheet if necessary):"
+                label="Additional comments"
                 value={data.additionalComments}
                 multiline
               />

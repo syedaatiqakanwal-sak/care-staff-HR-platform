@@ -47,7 +47,7 @@ export const ApiTokensPage = () => {
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
     const availableScopes = [
-        { value: 'enrollment', label: 'Enrollment' },
+        { value: 'enrollment', label: 'Enrolment' },
         { value: 'plans', label: 'Plans' },
         { value: 'reminders', label: 'Reminders' },
         { value: 'rest', label: 'Full REST API' },

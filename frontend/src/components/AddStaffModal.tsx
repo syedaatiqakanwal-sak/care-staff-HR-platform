@@ -76,6 +76,8 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
         phone: '',
         lcaNumber: '',
         password: '',
+        jobType: '',
+        startDate: '',
     });
 
     const setField = (field: keyof typeof form, value: string) => {
@@ -91,6 +93,8 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
             phone: '',
             lcaNumber: '',
             password: '',
+            jobType: '',
+            startDate: '',
         });
         setAutoPassword(true);
         numberEdited.current = false;
@@ -162,6 +166,8 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                     lastName: form.lastName.trim(),
                     phone: form.phone.trim() || undefined,
                     lcaNumber: form.lcaNumber.trim() || undefined,
+                    department: form.jobType.trim() || undefined,
+                    startDate: form.startDate || undefined,
                     isActive: true,
                 },
                 { headers: { Authorization: `Bearer ${token}` } },
@@ -171,7 +177,7 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
             notifications.show({
                 title: 'Staff created',
                 message: autoPassword
-                    ? `Account created. Temporary password: ${password} (share securely with the employee).`
+                    ? `Account created. Temporary password: ${password}. Store it securely.`
                     : 'New staff member added successfully.',
                 color: '#267FBA',
                 icon: <Check size={16} />,
@@ -266,7 +272,7 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                                 Add new staff member
                             </Title>
                             <Text size="xs" mt={4} style={{ color: BRAND_LABEL, lineHeight: 1.4 }}>
-                                Creates an internal staff account (not public self-registration).
+                                Add a new staff member to Lets Care All
                             </Text>
                         </Box>
                     </Group>
@@ -370,13 +376,28 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                                     <TextInput
                                         label="Staff number"
                                         placeholder="e.g. LCACS000384"
-                                        description="Filled with the next LCACS number. You can change it."
                                         leftSection={<Hash size={14} color={BRAND_GREEN} />}
                                         value={form.lcaNumber}
                                         onChange={(e) => {
                                             numberEdited.current = true;
                                             setField('lcaNumber', e.target.value);
                                         }}
+                                        styles={inputStyles}
+                                    />
+                                </SimpleGrid>
+                                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                                    <TextInput
+                                        label="Job type"
+                                        placeholder="e.g. Care Staff, Care Coordinator"
+                                        value={form.jobType}
+                                        onChange={(e) => setField('jobType', e.target.value)}
+                                        styles={inputStyles}
+                                    />
+                                    <TextInput
+                                        label="Start date"
+                                        type="date"
+                                        value={form.startDate}
+                                        onChange={(e) => setField('startDate', e.target.value)}
                                         styles={inputStyles}
                                     />
                                 </SimpleGrid>
@@ -398,7 +419,7 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                                 <Box style={{ flex: 1, minWidth: 0 }}>
                                     <Checkbox
                                         label="Auto-generate secure password"
-                                        description="A temporary password will be shown after create — share it securely."
+                                        description="A temporary password will be displayed once the account is created. Store it securely."
                                         checked={autoPassword}
                                         onChange={(e) => setAutoPassword(e.currentTarget.checked)}
                                         color="green"
@@ -413,6 +434,7 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                                 <PasswordInput
                                     label="Initial password"
                                     description="Uppercase, lowercase, number, and special character required"
+                                    inputWrapperOrder={['label', 'input', 'description', 'error']}
                                     value={form.password}
                                     onChange={(e) => setField('password', e.target.value)}
                                     styles={inputStyles}

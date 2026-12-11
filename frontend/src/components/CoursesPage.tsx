@@ -15,6 +15,44 @@ export interface Course {
     subModules?: string[];
 }
 
+/** Display-only name corrections (exact match). Database values are corrected via backend/sql/care-certificate-names.sql. */
+const COURSE_TITLE_DISPLAY: Record<string, string> = {
+    'Standard 1 - 15': 'Care Certificate (Standards 1\u201315)',
+};
+
+const MODULE_NAME_DISPLAY: Record<string, string> = {
+    'Standard 4 - Equality of Diversity': 'Standard 4 - Equality and Diversity',
+    'Standard 9 - Mental Health': 'Standard 9 - Awareness of Mental Health, Dementia and Learning Disabilities',
+    'Standard 12 - Basics Life Support': 'Standard 12 - Basic Life Support',
+};
+
+function displayCourseTitle(title: string | undefined | null): string {
+    const t = (title ?? '').trim();
+    return COURSE_TITLE_DISPLAY[t] ?? (title ?? '');
+}
+
+function displayModuleName(name: string): string {
+    return MODULE_NAME_DISPLAY[name.trim()] ?? name;
+}
+
+/** Format course duration for badge display (hours → "N hour(s) duration"; SPEC → specification; modules unchanged). */
+function formatDurationLabel(duration: string): string {
+    const trimmed = (duration || '').trim();
+    if (!trimmed) return trimmed;
+    if (/modules?/i.test(trimmed)) return trimmed;
+    const specMatch = trimmed.match(/^(\d+)\s*specs?$/i);
+    if (specMatch) {
+        const n = specMatch[1];
+        return `${n} specification${n === '1' ? '' : 's'}`;
+    }
+    const hourMatch = trimmed.match(/^(\d+)\s*hours?$/i);
+    if (hourMatch) {
+        const n = hourMatch[1];
+        return `${n} hour${n === '1' ? '' : 's'} duration`;
+    }
+    return trimmed;
+}
+
 const CourseList = ({ category, selectedMonth, courses, onSelect, onEdit, onDelete, isAdmin }: any) => {
     // Filter by Month AND Category
     // explicit check: category must match.
@@ -63,7 +101,7 @@ const CourseList = ({ category, selectedMonth, courses, onSelect, onEdit, onDele
                                 <Book size={14} color="white" />
                             </ThemeIcon>
                             <Group gap={4}>
-                                <Badge variant="filled" size="sm" radius="sm" style={{ background: 'rgba(0,0,0,0.2)', color: 'white', backdropFilter: 'blur(4px)' }}>{course.duration}</Badge>
+                                <Badge variant="filled" size="sm" radius="sm" style={{ background: 'rgba(0,0,0,0.2)', color: 'white', backdropFilter: 'blur(4px)' }}>{formatDurationLabel(course.duration)}</Badge>
                                 {isAdmin && (
                                     <Group gap={2} onClick={(e) => e.stopPropagation()}>
                                         <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="xs" onClick={() => onEdit(course)}>
@@ -76,7 +114,7 @@ const CourseList = ({ category, selectedMonth, courses, onSelect, onEdit, onDele
                                 )}
                             </Group>
                         </Group>
-                        <Title order={5} mb={2} size={18} fw={800} c="white">{course.title}</Title>
+                        <Title order={5} mb={2} size={18} fw={800} c="white">{displayCourseTitle(course.title)}</Title>
                         <Text size="xs" c="white" opacity={0.8} fw={600}>{course.provider}</Text>
                         {course.subModules && course.subModules.length > 0 && (
                             <Badge mt={4} size="xs" variant="filled" style={{ background: 'rgba(255,255,255,0.2)', color: 'white' }}>
@@ -274,7 +312,7 @@ export const CoursesPage = () => {
             <Group justify="space-between" align="flex-start" wrap="wrap">
                 <Box>
                     <Title order={2} size={32} fw={900} c="brandBlue.9">Learning & Development</Title>
-                    <Text size="md" c="dimmed" fw={600}>Explore our curriculum of professional training courses.</Text>
+                    <Text size="md" c="dimmed" fw={600}>Manage the courses assigned to staff.</Text>
                 </Box>
                 {canEdit && (
                     <Button leftSection={<Plus size={16} />} onClick={handleCreate} color="brandBlue">
@@ -337,8 +375,8 @@ export const CoursesPage = () => {
             </Tabs>
 
             {/* View Modules Modal */}
-            <Modal opened={opened} onClose={close} title={<Title order={4}>{selectedCourse?.title}</Title>} centered size="lg" radius="lg">
-                <Text c="dimmed" size="sm" mb="md">The following modules are included in this training program:</Text>
+            <Modal opened={opened} onClose={close} title={<Title order={4}>{displayCourseTitle(selectedCourse?.title)}</Title>} centered size="lg" radius="lg">
+                <Text c="dimmed" size="sm" mb="md">The following modules are included in this training programme:</Text>
                 <List spacing="sm" size="sm" center icon={
                     <ThemeIcon color="brandBlue.5" size={24} radius="xl">
                         <Book size={14} />
@@ -346,7 +384,7 @@ export const CoursesPage = () => {
                 }>
                     {selectedCourse?.subModules?.map((module, index) => (
                         <List.Item key={index}>
-                            <Text fz="sm" fw={500}>{module}</Text>
+                            <Text fz="sm" fw={500}>{displayModuleName(module)}</Text>
                         </List.Item>
                     ))}
                 </List>
@@ -455,7 +493,7 @@ export const CoursesPage = () => {
                 title={<Group><AlertTriangle color="red" size={20} /><Title order={4}>Delete Course</Title></Group>}
                 centered
             >
-                <Text size="sm">Are you sure you want to delete <b>"{courseToDelete?.title}"</b>?</Text>
+                <Text size="sm">Are you sure you want to delete <b>"{displayCourseTitle(courseToDelete?.title)}"</b>?</Text>
                 <Text size="xs" c="dimmed" mt={4}>This action cannot be undone.</Text>
                 <Group justify="flex-end" mt="lg">
                     <Button variant="default" onClick={() => setDeleteModalOpened(false)}>Cancel</Button>

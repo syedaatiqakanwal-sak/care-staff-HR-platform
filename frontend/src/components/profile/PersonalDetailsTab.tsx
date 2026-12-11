@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 import { useParams } from 'react-router-dom';
+import { CompanyEmailConfirm, isCompanyEmail } from '../references/refereeChecks';
 
 const GENDER_OPTIONS = [
     { value: 'Male', label: 'Male' },
@@ -45,6 +46,7 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
     // Reference modals state
     const [typeSelectionModalOpen, setTypeSelectionModalOpen] = useState(false);
     const [referenceFormModalOpen, setReferenceFormModalOpen] = useState(false);
+    const [companyEmailConfirmed, setCompanyEmailConfirmed] = useState(false);
     const [referenceType, setReferenceType] = useState<'personal' | 'professional' | null>(null);
     const [referenceFormData, setReferenceFormData] = useState({
         name: '',
@@ -102,6 +104,15 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
             return;
         }
 
+        if (isCompanyEmail(referenceFormData.email) && !companyEmailConfirmed) {
+            notifications.show({
+                title: 'Confirmation needed',
+                message: 'Please confirm that this referee is independent of the company.',
+                color: 'orange',
+            });
+            return;
+        }
+
         setSendingReference(true);
         try {
             const token = localStorage.getItem('token');
@@ -122,6 +133,7 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                     relationship: referenceFormData.relationship || undefined,
                     yearsKnown: referenceFormData.yearsKnown || undefined,
                     message: referenceFormData.message || undefined,
+                    companyEmailConfirmed: companyEmailConfirmed || undefined,
                 },
                 {
                     headers: { Authorization: `Bearer ${token}` },
@@ -178,7 +190,7 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                 placeholder="Select status"
                                 data={[
                                     { value: 'APPLICANT', label: 'Applicant' },
-                                    { value: 'ON_SHADOW', label: 'On shadow' },
+                                    { value: 'ON_SHADOW', label: 'ON SHADOW' },
                                     { value: 'ACTIVE', label: 'Active' },
                                     { value: 'LEAVER', label: 'Leaver' },
                                 ]}
@@ -202,7 +214,6 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                             <TextInput
                                 label="Staff Number"
                                 placeholder="e.g. LCACS000303"
-                                description="Format: LCACS000 followed by digits"
                                 inputWrapperOrder={['label', 'input', 'description', 'error']}
                                 value={profile.lcaNumber || ''}
                                 onChange={(e) => handleChange('lcaNumber', e.target.value)}
@@ -249,6 +260,25 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                 readOnly={!isEditing || !isAdmin}
                                 variant={isEditing && isAdmin ? 'default' : 'filled'}
                                 leftSection={<Calendar size={18} />}
+                                styles={{
+                                    input: {
+                                        fontWeight: 600,
+                                        fontSize: '15px',
+                                        height: '48px',
+                                        borderRadius: '12px'
+                                    },
+                                    label: { marginBottom: 8, fontWeight: 600 }
+                                }}
+                                radius="md"
+                            />
+                            <TextInput
+                                label="Job Type"
+                                placeholder="e.g. Care Staff, Care Coordinator"
+                                value={profile.department || ''}
+                                onChange={(e) => handleChange('department', e.target.value)}
+                                readOnly={!isEditing || !isAdmin}
+                                variant={isEditing && isAdmin ? 'default' : 'filled'}
+                                leftSection={<Briefcase size={18} />}
                                 styles={{
                                     input: {
                                         fontWeight: 600,
@@ -394,6 +424,7 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                     variant={isEditing ? 'default' : 'filled'}
                                     leftSection={<Hash size={18} />}
                                     description="Format: AA 12 34 56 A"
+                                    inputWrapperOrder={['label', 'input', 'description', 'error']}
                                     styles={{ input: { letterSpacing: '1px', fontWeight: 700 } }}
                                     radius="md"
                                 />
@@ -413,6 +444,7 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                     readOnly
                                     variant="filled"
                                     leftSection={<User size={18} />}
+                                    inputWrapperOrder={['label', 'input', 'description', 'error']}
                                     styles={{ 
                                         input: { 
                                             fontWeight: 800, 
@@ -678,7 +710,7 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                             <ThemeIcon size={48} radius="md" variant="light" color="brandBlue">
                                 <Briefcase size={24} />
                             </ThemeIcon>
-                            <Text fw={700} size="lg">Professional Reference</Text>
+                            <Text fw={700} size="lg">Reference Form</Text>
                         </Stack>
                     </Paper>
                 </SimpleGrid>
@@ -710,7 +742,15 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                         placeholder="referee@example.com"
                         required
                         value={referenceFormData.email}
-                        onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}
+                        onChange={(e) => {
+                            setReferenceFormData({ ...referenceFormData, email: e.target.value });
+                            setCompanyEmailConfirmed(false);
+                        }}
+                    />
+                    <CompanyEmailConfirm
+                        email={referenceFormData.email}
+                        checked={companyEmailConfirmed}
+                        onChange={setCompanyEmailConfirmed}
                     />
                     <TextInput
                         label="Phone"

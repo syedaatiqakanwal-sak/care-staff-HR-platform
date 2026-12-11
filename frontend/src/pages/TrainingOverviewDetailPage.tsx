@@ -653,9 +653,17 @@ export function TrainingOverviewDetailPage() {
                                                             <Building2 size={13} color="#64748b" />
                                                             <Text size="xs" c="#64748b" fw={600}>
                                                                 Provider:{' '}
-                                                                <Text component="span" fw={700} c="#1e293b">
-                                                                    {card.provider || 'ILC'}
-                                                                </Text>
+                                                                {(card.provider || 'ILC') === 'ILC' ? (
+                                                                    <Tooltip label="Inspire London College">
+                                                                        <Text component="span" fw={700} c="#1e293b">
+                                                                            ILC
+                                                                        </Text>
+                                                                    </Tooltip>
+                                                                ) : (
+                                                                    <Text component="span" fw={700} c="#1e293b">
+                                                                        {card.provider}
+                                                                    </Text>
+                                                                )}
                                                             </Text>
                                                         </Group>
 

@@ -302,19 +302,19 @@ export const ReferenceSubmissionPage = () => {
     ];
     const professionalCriteriaA = [
         'Attendance Record',
-        'Dignity and respect',
-        'Compassion, empathy, ability to empower others',
-        'Motivation, commitment and attitude to work',
-        'Learning and development interest',
-        'Team working ability',
-        'Lone working. Ability to work on Own initiative',
+        'Dignity and Respect',
+        'Compassion, Empathy, Ability to Empower Others',
+        'Motivation, Commitment and Attitude to Work',
+        'Learning and Development Interests',
+        'Team Working Ability',
+        'Lone Working — Ability to Work on Own Initiative',
     ];
     const professionalCriteriaB = [
-        'Understanding and compliance with quality and safety',
+        'Understanding and Compliance with Quality and Safety',
         'Attitude',
         'Relationship with Colleagues & Peers',
-        'Ability to engage with clients, service users & their families',
-        'Overall contribution as a member of staff',
+        'Ability to Engage with Clients, Service Users & Their Families',
+        'Overall Contribution as a Member of Staff',
     ];
 
     return (
@@ -453,7 +453,7 @@ export const ReferenceSubmissionPage = () => {
                         <Paper p="md" withBorder>
                             <Stack gap="md">
                                 <Box>
-                                    <Text fw={600} mb="xs">Was the Candidate subject to any formal form of performance management/safeguarding / disciplinary action within the last 12 months? Please tick (✔ or X) Appropriate</Text>
+                                    <Text fw={600} mb="xs">Was the Candidate subject to any formal form of performance management/safeguarding / disciplinary action within the last 12 months?</Text>
                                     <Group gap="sm" wrap="wrap">
                                         <Radio label="Yes" checked={formData.performanceManagement === true} onChange={() => setFormData({ ...formData, performanceManagement: true })} />
                                         <Radio label="No" checked={formData.performanceManagement === false} onChange={() => setFormData({ ...formData, performanceManagement: false })} />
@@ -463,7 +463,7 @@ export const ReferenceSubmissionPage = () => {
                                     )}
                                 </Box>
                                 <Box>
-                                    <Text fw={600} mb="xs">Would you employ the Candidate again? Please tick (✔ or X) Appropriate</Text>
+                                    <Text fw={600} mb="xs">Would you employ the Candidate again?</Text>
                                     <Group gap="sm" wrap="wrap">
                                         <Radio label="Yes" checked={formData.wouldEmployAgain === true} onChange={() => setFormData({ ...formData, wouldEmployAgain: true })} />
                                         <Radio label="No" checked={formData.wouldEmployAgain === false} onChange={() => setFormData({ ...formData, wouldEmployAgain: false })} />
@@ -480,14 +480,14 @@ export const ReferenceSubmissionPage = () => {
                     <Paper className="ref-ratings" p="md" withBorder>
                         <Title order={4} mb="md">
                             {isPersonal
-                                ? "Please advise on the following aspects of the Candidate's character (where applicable) by ticking the relevant box to indicate the level in each category, and add any comments you feel are appropriate."
-                                : "Please advise on the following aspects of the Candidate's Employment (where applicable) by ticking the relevant box to indicate the level in each category - please add any comments you feel appropriate."}
+                                ? "Please advise on the following aspects of the Candidate's character (where applicable) by selecting the option that best reflects their performance, and add any comments you feel are appropriate."
+                                : "Please rate the following aspects of the candidate's employment (where applicable) by selecting the option that best reflects their performance. Please add any comments you feel are appropriate."}
                         </Title>
-                        <Text size="sm" mb="sm">Criteria: Fill in the circle that best matches the candidate's performance</Text>
+                        <Text size="sm" mb="sm">Criteria: Select the circle that best matches the candidate's performance.</Text>
                         <CriteriaRatings
                             criteria={isPersonal ? criteriaList : professionalCriteriaA}
                             ratings={formData.criteriaRatings}
-                            options={['Excellent', 'Good', 'Average', isPersonal ? 'Unable to comment' : 'Unable to Comment']}
+                            options={['Excellent', 'Good', 'Average', 'Unable to Comment']}
                             onRate={(criterion, rating) => setFormData({
                                 ...formData,
                                 criteriaRatings: { ...formData.criteriaRatings, [criterion]: rating },
@@ -495,11 +495,11 @@ export const ReferenceSubmissionPage = () => {
                         />
                         {!isPersonal && (
                             <>
-                                <Text size="sm" mt="md" mb="sm">Criteria: Fill in the circle that best matches the candidate's performance</Text>
+                                <Text size="sm" mt="md" mb="sm">Criteria: Select the circle that best matches the candidate's performance.</Text>
                                 <CriteriaRatings
                                     criteria={professionalCriteriaB}
                                     ratings={formData.criteriaRatings}
-                                    options={['Excellent', 'Good', 'Average', 'Unable to comment']}
+                                    options={['Excellent', 'Good', 'Average', 'Unable to Comment']}
                                     onRate={(criterion, rating) => setFormData({
                                         ...formData,
                                         criteriaRatings: { ...formData.criteriaRatings, [criterion]: rating },
@@ -518,7 +518,7 @@ export const ReferenceSubmissionPage = () => {
                         )}
                     </Paper>
 
-                    {/* Professional Reference Specific Questions */}
+                    {/* Reference Specific Questions */}
                     {!isPersonal && (
                         <Paper p="md" withBorder>
                             <Stack gap="md">
@@ -596,9 +596,11 @@ export const ReferenceSubmissionPage = () => {
 
                     {!isPersonal && (
                     <Paper p="md" withBorder>
-                        <Text size="sm" mb="xs">We welcome any additional comments you may have below. Please include anything not previously mentioned which would help or hinder this person's application to Lets Care All; please include any in-house training:</Text>
+                        <Text size="sm" mb="xs">
+                            Please share any further information that may support or affect this candidate&apos;s application to Lets Care All, including details of any in-house training completed.
+                        </Text>
                         <Textarea
-                            label="Please provide any additional comments here (continue on an additional sheet if necessary):"
+                            label="Additional comments"
                             value={formData.additionalComments}
                             onChange={(e) => setFormData({ ...formData, additionalComments: e.target.value })}
                             minRows={4}

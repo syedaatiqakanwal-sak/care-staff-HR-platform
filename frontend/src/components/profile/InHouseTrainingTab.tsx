@@ -549,7 +549,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
         } = { recordIds: members.map((member) => member.id) };
         const lines: string[] = [];
         const fields = [
-            ['enrollmentDate', 'Enrollment dates'],
+            ['enrollmentDate', 'Enrolment dates'],
             ['completionDate', 'Completion dates'],
             ['status', 'Statuses'],
         ] as const;
@@ -972,7 +972,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                                 In-House Training Plan
                             </Text>
                             <Text size="sm" c="rgba(255,255,255,0.9)" fw={500} mt={4}>
-                                Manage assigned In House training
+                                Manage assigned In-House training
                             </Text>
                         </Box>
                     </Group>
@@ -1056,9 +1056,9 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                             <Table.Thead>
                                 <Table.Tr>
                                     <Table.Th style={{ minWidth: 320 }}>
-                                        In House Training / Assessments / Competency Title
+                                        In-House Training / Assessments / Competency Title
                                     </Table.Th>
-                                    <Table.Th style={{ minWidth: 150 }}>Enrollment Date</Table.Th>
+                                    <Table.Th style={{ minWidth: 150 }}>Enrolment Date</Table.Th>
                                     <Table.Th style={{ minWidth: 150 }}>Completion Date</Table.Th>
                                     <Table.Th style={{ minWidth: 150 }}>Status</Table.Th>
                                     <Table.Th style={{ minWidth: 180 }}>View Document</Table.Th>

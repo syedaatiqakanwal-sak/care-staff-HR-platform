@@ -10,19 +10,14 @@ import {
   Textarea,
   Loader,
   Center,
-  Badge,
   Alert,
   Box,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Upload } from 'lucide-react';
+import { Check, Upload } from 'lucide-react';
 import { isManagementRole, canMutate } from '../../utils/roles';
-import {
-  employmentStatusBadgeColor,
-  employmentStatusLabel,
-} from '../../utils/employmentStatus';
 import type { RecruitmentRecordDto } from '../../types/recruitment';
 
 interface RecruitmentTabProps {
@@ -226,46 +221,55 @@ export function RecruitmentTab({ profile, onEmploymentStatusChange }: Recruitmen
     <Paper p="xl" radius="md" withBorder>
       <Group justify="space-between" mb="lg" wrap="wrap">
         <Title order={4}>Safer recruitment checklist</Title>
-        <Badge
-          size="lg"
-          color={employmentStatusBadgeColor(employmentStatus)}
-          variant="filled"
-        >
-          {employmentStatusLabel(employmentStatus)}
-        </Badge>
       </Group>
 
       <Alert color="blue" variant="light" mb="lg">
-        Completing shadow with a start date sets employment status to On shadow for 14 days (end
-        date calculated automatically). Dashboard &quot;Staff on Shadow&quot; uses this status.
+        Completing shadow with a start date sets employment status to ON SHADOW for 14 days (end
+        date calculated automatically). Dashboard &quot;ON SHADOW&quot; uses this status.
       </Alert>
 
       <Stack gap="md" maw={560}>
+        {!canEdit && !CHECKLIST.some((item) => Boolean(record[item.key])) && (
+          <Text size="sm" c="dimmed" fs="italic">
+            No checklist items completed yet.
+          </Text>
+        )}
         {CHECKLIST.map((item) => {
           const checked = Boolean(record[item.key]);
           const dateVal = record[item.dateKey] as string | null;
           const isShadow = item.key === 'shadowStarted';
 
+          // Read-only: hide unchecked items; show only completed selections
+          if (!canEdit && !checked) {
+            return null;
+          }
+
           return (
             <Paper key={item.key} p="md" withBorder radius="md">
-              <Checkbox
-                label={item.label}
-                checked={checked}
-                onChange={(e) => {
-                  const on = e.currentTarget.checked;
-                  patchField(item.key, on as RecruitmentRecordDto[typeof item.key]);
-                  if (on && !dateVal && item.dateKey !== 'shadowStartDate') {
-                    patchField(
-                      item.dateKey,
-                      new Date().toISOString().slice(0, 10) as RecruitmentRecordDto[typeof item.dateKey],
-                    );
-                  }
-                  if (!on && item.dateKey) {
-                    patchField(item.dateKey, null);
-                  }
-                }}
-                disabled={!canEdit}
-              />
+              {canEdit ? (
+                <Checkbox
+                  label={item.label}
+                  checked={checked}
+                  onChange={(e) => {
+                    const on = e.currentTarget.checked;
+                    patchField(item.key, on as RecruitmentRecordDto[typeof item.key]);
+                    if (on && !dateVal && item.dateKey !== 'shadowStartDate') {
+                      patchField(
+                        item.dateKey,
+                        new Date().toISOString().slice(0, 10) as RecruitmentRecordDto[typeof item.dateKey],
+                      );
+                    }
+                    if (!on && item.dateKey) {
+                      patchField(item.dateKey, null);
+                    }
+                  }}
+                />
+              ) : (
+                <Group gap="xs">
+                  <Check size={16} color="#139639" />
+                  <Text size="sm" fw={600}>{item.label}</Text>
+                </Group>
+              )}
               {(item.dateKey === 'shadowStartDate' || dateVal) && (
                 <TextInput
                   mt="sm"

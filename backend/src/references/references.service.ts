@@ -8,6 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { EmailService } from '../email/email.service';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/audit-action.enum';
+import { isCompanyEmail } from '../config/company-domains';
 import * as crypto from 'crypto';
 import * as puppeteer from 'puppeteer';
 import { puppeteerLaunchOptions } from '../common/puppeteer-pool';
@@ -65,12 +66,88 @@ export class ReferencesService {
         throw new NotFoundException(`Staff profile not found for identifier ${staffIdOrUserId}`);
     }
 
+    /** Flag labels returned to the UI (computed at read time, nothing is stored). */
+    static readonly FLAG_SELF_REFERENCE = 'Self-reference';
+    static readonly FLAG_COMPANY_EMAIL = 'Company email address';
+
+    private normaliseEmail(email: string | null | undefined): string {
+        return (email || '').trim().toLowerCase();
+    }
+
+    /** Adds isSelfReference / isCompanyEmail / flags to each reference without touching the database schema. */
+    async attachFlags<T extends StaffReference>(
+        refs: T[],
+    ): Promise<Array<T & { isSelfReference: boolean; isCompanyEmail: boolean; flags: string[] }>> {
+        const staffEmailById = new Map<string, string>();
+        const missingIds = new Set<string>();
+        for (const ref of refs) {
+            const loaded = ref.staff?.user?.email;
+            if (loaded) {
+                staffEmailById.set(ref.staffId, this.normaliseEmail(loaded));
+            } else if (ref.staffId) {
+                missingIds.add(ref.staffId);
+            }
+        }
+        const toLoad = [...missingIds].filter((id) => !staffEmailById.has(id));
+        if (toLoad.length) {
+            const profiles = await this.staffRepository.find({
+                where: { id: In(toLoad) },
+                relations: ['user'],
+            });
+            for (const profile of profiles) {
+                if (profile.user?.email) {
+                    staffEmailById.set(profile.id, this.normaliseEmail(profile.user.email));
+                }
+            }
+        }
+        return refs.map((ref) => {
+            const refereeEmail = this.normaliseEmail(ref.email);
+            const staffEmail = staffEmailById.get(ref.staffId) || '';
+            const isSelfReference = !!refereeEmail && !!staffEmail && refereeEmail === staffEmail;
+            const isCompany = isCompanyEmail(refereeEmail);
+            const flags: string[] = [];
+            if (isSelfReference) flags.push(ReferencesService.FLAG_SELF_REFERENCE);
+            if (isCompany) flags.push(ReferencesService.FLAG_COMPANY_EMAIL);
+            return Object.assign(ref, { isSelfReference, isCompanyEmail: isCompany, flags });
+        });
+    }
+
+    /**
+     * Referee checks run when a request is created.
+     * - Referee email identical to the staff member's own email: rejected.
+     * - Referee on a company domain: allowed only when the user confirmed the referee is independent.
+     */
+    async assertRefereeAllowed(
+        staffProfileId: string,
+        refereeEmail: string | null | undefined,
+        companyEmailConfirmed?: boolean,
+    ): Promise<void> {
+        const email = this.normaliseEmail(refereeEmail);
+        if (!email) return;
+        const staff = await this.staffRepository.findOne({
+            where: { id: staffProfileId },
+            relations: ['user'],
+        });
+        const staffEmail = this.normaliseEmail(staff?.user?.email);
+        if (staffEmail && staffEmail === email) {
+            throw new BadRequestException(
+                'The referee email address is the same as the staff member\'s own email address. A reference cannot be written by the person it is about.',
+            );
+        }
+        if (isCompanyEmail(email) && companyEmailConfirmed !== true) {
+            throw new BadRequestException(
+                'The referee uses a company email address. Please confirm that this referee is independent of the company before sending the request.',
+            );
+        }
+    }
+
     async findAll(staffId: string): Promise<StaffReference[]> {
         const resolvedStaffId = await this.resolveStaffProfileId(staffId);
-        return this.referencesRepository.find({
+        const refs = await this.referencesRepository.find({
             where: { staffId: resolvedStaffId },
             order: { createdAt: 'DESC' },
         });
+        return this.attachFlags(refs);
     }
 
     async findReceived(staffId: string): Promise<StaffReference[]> {
@@ -88,7 +165,7 @@ export class ReferencesService {
             .getMany();
 
         console.log(`[findReceived] staffId=${staffId} resolved=${resolvedStaffId} found=${results.length}`);
-        return results;
+        return this.attachFlags(results);
     }
 
     async createUploadedReference(
@@ -177,8 +254,16 @@ export class ReferencesService {
         }
     }
 
-    async create(data: Partial<StaffReference>): Promise<StaffReference> {
-        const reference = this.referencesRepository.create(data);
+    async create(
+        data: Partial<StaffReference> & { companyEmailConfirmed?: boolean },
+    ): Promise<StaffReference> {
+        const { companyEmailConfirmed, ...rest } = data;
+        if (rest.staffId) {
+            const staffProfileId = await this.resolveStaffProfileId(rest.staffId);
+            await this.assertRefereeAllowed(staffProfileId, rest.email, companyEmailConfirmed);
+            rest.staffId = staffProfileId;
+        }
+        const reference = this.referencesRepository.create(rest);
         return this.referencesRepository.save(reference);
     }
 
@@ -190,14 +275,29 @@ export class ReferencesService {
     /**
      * Delete a reference. The stored file, if there is one, is removed first.
      * The row is removed only after that succeeds, matching the DBS declaration delete.
+     * A submitted/completed reference can only be deleted with a written reason, which is audit-logged.
      */
-    async remove(id: string, requestUser: { userId: string; role: string }): Promise<void> {
+    async remove(
+        id: string,
+        requestUser: { userId: string; role: string },
+        reason?: string,
+    ): Promise<void> {
         const reference = await this.referencesRepository.findOne({
             where: { id },
             relations: ['staff'],
         });
         if (!reference) {
             throw new NotFoundException('Reference not found');
+        }
+        const isSubmitted =
+            reference.status === ReferenceStatus.SUBMITTED ||
+            reference.status === ReferenceStatus.COMPLETED ||
+            !!reference.submittedAt;
+        const cleanReason = (reason || '').replace(/\s+/g, ' ').trim().slice(0, 1000);
+        if (isSubmitted && !cleanReason) {
+            throw new BadRequestException(
+                'A reason for deletion is required to delete a submitted reference.',
+            );
         }
         const stored = (reference.uploadedFilePath || '').trim();
         if (stored) {
@@ -209,13 +309,16 @@ export class ReferencesService {
             ? `${staff.firstName || ''} ${staff.middleName || ''} ${staff.lastName || ''}`.replace(/\s+/g, ' ').trim()
             : '';
         const referee = (reference.name || '').trim();
+        const base = `Deleted reference for ${candidate || 'unknown candidate'} from referee ${referee || 'unknown referee'}`;
         await this.audit.log({
             userId: requestUser.userId,
             userRole: requestUser.role,
             action: AuditAction.DELETE,
             entityType: 'reference',
             entityId: id,
-            summary: `Deleted reference for ${candidate || 'unknown candidate'} from referee ${referee || 'unknown referee'}`,
+            summary: isSubmitted
+                ? `${base}. Submitted reference deleted by user ${requestUser.userId}. Reference id: ${id}. Staff id: ${reference.staffId}. Reason: ${cleanReason}`
+                : base,
         });
     }
 
@@ -1929,10 +2032,12 @@ export class ReferencesService {
             relationship?: string;
             yearsKnown?: string;
             message?: string;
+            companyEmailConfirmed?: boolean;
         },
         requestBaseUrl?: string,
     ): Promise<StaffReference> {
         const staffProfileId = await this.resolveStaffProfileId(data.staffId);
+        await this.assertRefereeAllowed(staffProfileId, data.email, data.companyEmailConfirmed);
         // Generate secure token
         const token = this.generateSecureToken();
 
@@ -2126,7 +2231,7 @@ export class ReferencesService {
             take,
         });
         return {
-            data,
+            data: await this.attachFlags(data),
             meta: {
                 page: Math.max(1, page),
                 limit: take,

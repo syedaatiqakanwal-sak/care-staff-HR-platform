@@ -1,4 +1,5 @@
 import {
+  Alert,
   Paper,
   Title,
   Text,
@@ -205,6 +206,12 @@ export function DbsTab({ profile }: DbsTabProps) {
           <ExpiryBadge status={dbs.renewalStatus} daysUntil={dbs.daysUntilRenewal} />
         )}
       </Group>
+
+      {!dbs && (
+        <Alert color="orange" mb="md" radius="md">
+          No DBS check has been performed for this staff member.
+        </Alert>
+      )}
 
       <Box
         mb="lg"

@@ -17,7 +17,6 @@ import { PoliciesPage } from './components/PoliciesPage'
 import { PolicyReportsPage } from './components/PolicyReportsPage'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { useState, useEffect } from 'react'
-import { Linkedin } from 'lucide-react'
 import { Notifications } from '@mantine/notifications'
 import { SidebarProvider, useSidebar } from './contexts/SidebarContext'
 import { limitDateYearInput } from './utils/dateInputLimit'
@@ -130,20 +129,86 @@ const GlobalStyles = () => (
       .mantine-AppShell-main {
         background-color: #F5F5F5 !important;
         box-sizing: border-box !important;
-        height: 100dvh !important;
-        max-height: 100dvh !important;
+        /* Scroll area starts below the fixed 80px header so content can never pass under it */
+        margin-top: 80px !important;
+        height: calc(100dvh - 80px) !important;
+        min-height: 0 !important;
+        max-height: calc(100dvh - 80px) !important;
         overflow-x: hidden !important;
         overflow-y: auto !important;
         overscroll-behavior: contain;
         display: block !important;
-        padding-top: calc(80px + 1rem) !important;
-        padding-bottom: calc(64px + 2rem) !important;
+        padding-top: 0.75rem !important;
+        padding-bottom: 2.75rem !important;
+      }
+
+      /* Compliance dashboard: lock to viewport, no vertical scroll; reserve badge space */
+      .mantine-AppShell-root[data-dashboard-fit="true"] .mantine-AppShell-main {
+        overflow-y: hidden !important;
+        padding-bottom: 2.75rem !important;
+      }
+
+      .mantine-AppShell-root[data-dashboard-fit="true"] .page-wrapper-fit {
+        height: 100%;
+        min-height: 0;
+        max-height: 100%;
+        overflow: hidden;
+        box-sizing: border-box;
+        padding-bottom: 0.25rem;
+      }
+
+      /* No full footer bar anywhere in the app shell — badge only */
+      .mantine-AppShell-footer,
+      .app-footer {
+        display: none !important;
+        height: 0 !important;
+        min-height: 0 !important;
+        max-height: 0 !important;
+        border: none !important;
+        padding: 0 !important;
+      }
+
+      /* Powered by ZevIQ Ai badge (all app pages) — keep fully above viewport edge */
+      .dashboard-dev-badge {
+        position: fixed;
+        right: 20px;
+        bottom: max(12px, env(safe-area-inset-bottom, 0px));
+        z-index: 130;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        text-decoration: none;
+        font-size: 12px;
+        letter-spacing: 0.01em;
+        line-height: 1.2;
+        padding: 4px 2px;
+        pointer-events: auto;
+      }
+
+      .dashboard-dev-badge .powered-by {
+        color: #94a3b8;
+        font-weight: 500;
+      }
+
+      .dashboard-dev-badge .zeviq-brand {
+        color: #E91E8C;
+        font-weight: 700;
+      }
+
+      .dashboard-dev-badge:hover .powered-by {
+        color: #64748b;
+      }
+
+      .dashboard-dev-badge:hover .zeviq-brand {
+        color: #c2185b;
       }
 
       .mantine-AppShell-header {
         position: fixed !important;
         top: 0 !important;
         z-index: 120 !important;
+        /* Opaque equivalent of rgba(19,150,57,0.2) over #F5F5F5 so scrolled content never shows through */
+        background-color: #C8E2CF !important;
       }
 
       .mantine-AppShell-navbar {
@@ -158,9 +223,9 @@ const GlobalStyles = () => (
         left: 0 !important;
         right: 0 !important;
         top: auto !important;
-        height: 64px !important;
-        max-height: 64px !important;
-        min-height: 64px !important;
+        height: 44px !important;
+        max-height: 44px !important;
+        min-height: 44px !important;
         z-index: 120 !important;
         background: #ffffff !important;
         border-top: 1px solid #139639 !important;
@@ -172,28 +237,28 @@ const GlobalStyles = () => (
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: 12px;
         height: 100%;
         width: 100%;
-        padding: 0 20px;
+        padding: 6px 12px;
         box-sizing: border-box;
       }
 
       .app-footer .footer-brand {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 8px;
         min-width: 0;
       }
 
       .app-footer .footer-badge {
         flex-shrink: 0;
-        width: 36px;
-        height: 36px;
-        border-radius: 8px;
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
         background: linear-gradient(145deg, #139639 0%, #0e7a2d 100%);
         color: #ffffff;
-        font-size: 13px;
+        font-size: 10px;
         font-weight: 800;
         letter-spacing: 0.02em;
         display: inline-flex;
@@ -205,13 +270,13 @@ const GlobalStyles = () => (
       .app-footer .footer-brand-text {
         display: flex;
         flex-direction: column;
-        gap: 1px;
+        gap: 0;
         min-width: 0;
       }
 
       .app-footer .footer-company {
         margin: 0;
-        font-size: 14px;
+        font-size: 10px;
         font-weight: 700;
         line-height: 1.2;
         color: #1f2937;
@@ -222,7 +287,7 @@ const GlobalStyles = () => (
 
       .app-footer .footer-copy {
         margin: 0;
-        font-size: 12px;
+        font-size: 10px;
         font-weight: 400;
         line-height: 1.2;
         color: #9ca3af;
@@ -340,6 +405,9 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
   const handleSearch = onSearch ?? staffSearch.setSearchQuery;
   const { collapsed, toggle } = useSidebar();
   const [mobileOpened, setMobileOpened] = useState(false);
+  const location = useLocation();
+  const dashboardFit =
+    location.pathname === '/dashboard' || location.pathname === '/dashboard/';
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -353,16 +421,17 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
     <>
       <AppShell
         header={{ height: 80 }}
-        footer={{ height: 64 }}
+        footer={{ height: 0 }}
         navbar={{
           width: { base: 0, sm: collapsed ? 72 : 272 },
           breakpoint: 'sm',
           collapsed: { mobile: true },
         }}
         padding="md"
+        data-dashboard-fit={dashboardFit ? 'true' : undefined}
         styles={{
           header: {
-            background: 'rgba(19, 150, 57, 0.2)',
+            background: '#C8E2CF',
             borderBottom: '1px solid rgba(19, 150, 57, 0.35)',
             boxShadow: '0 4px 15px rgba(19, 150, 57, 0.2)',
           },
@@ -376,22 +445,14 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
           main: {
             backgroundColor: '#F5F5F5',
             overflowX: 'hidden',
-            overflowY: 'auto',
-            paddingTop: 'calc(80px + 1rem)',
-            paddingBottom: 'calc(64px + 2rem)',
+            overflowY: dashboardFit ? 'hidden' : 'auto',
+            paddingTop: '0.75rem',
+            paddingBottom: '2.75rem',
           },
           footer: {
-            backgroundColor: '#ffffff',
-            borderTop: '1px solid #139639',
-            boxShadow: 'none',
-            position: 'fixed',
-            bottom: 0,
-            left: 0,
-            right: 0,
-            top: 'auto',
-            height: 64,
-            maxHeight: 64,
-            zIndex: 120,
+            display: 'none',
+            height: 0,
+            maxHeight: 0,
           },
         }}
       >
@@ -426,33 +487,18 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
         </PageWrapper>
       </AppShell.Main>
 
-      <AppShell.Footer
-        className="app-footer"
-        p={0}
-      >
-        <div className="footer-inner">
-          <div className="footer-brand">
-            <span className="footer-badge" aria-hidden="true">LC</span>
-            <div className="footer-brand-text">
-              <p className="footer-company">Lets Care All Ltd</p>
-              <p className="footer-copy">© {new Date().getFullYear()} All rights reserved</p>
-            </div>
-          </div>
-          <a
-            className="footer-dev"
-            href="https://pk.linkedin.com/in/syeda-atiqa-kanwal-838490390?trk=people-guest_people_search-card"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Developer LinkedIn profile"
-          >
-            <span className="footer-dev-label">Developer</span>
-            <span className="linkedin-link" aria-hidden="true">
-              <Linkedin size={14} strokeWidth={2.25} color="#0A66C2" />
-            </span>
-          </a>
-        </div>
-      </AppShell.Footer>
       </AppShell>
+
+      <a
+        className="dashboard-dev-badge"
+        href="https://zeviqai.co.uk/"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Powered by ZevIQ Ai"
+      >
+        <span className="powered-by">Powered by </span>
+        <span className="zeviq-brand">ZevIQ Ai</span>
+      </a>
 
       {/* Mobile Drawer */}
       <Drawer

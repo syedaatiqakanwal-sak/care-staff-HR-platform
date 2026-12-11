@@ -30,8 +30,11 @@ import {
   Inbox,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { notifications } from '@mantine/notifications';
+import { employmentStatusLabel } from '../utils/employmentStatus';
+import { SortableTh, compareSortValues, nextSortState } from './SortableTh';
 
 const BRAND_GREEN = '#139639';
 const LAST_GENERATED_KEY = 'hr_reports_last_generated';
@@ -42,49 +45,49 @@ const REPORTS = [
     title: 'DBS Renewal Report',
     description: 'Staff with DBS renewals due within the warning window.',
     icon: Shield,
-    emptyMessage: 'No staff with DBS renewals due — great compliance!',
+    emptyMessage: 'No staff currently listed for DBS renewal in this report.',
   },
   {
     id: 'visa-expiry',
     title: 'Visa Expiry Report',
     description: 'Staff with visa or RTW expiry approaching.',
     icon: Globe,
-    emptyMessage: 'No staff with visa expiry approaching — all clear!',
+    emptyMessage: 'No staff currently listed for visa or RTW expiry in this report.',
   },
   {
     id: 'missing-reference',
     title: 'Missing Reference Report',
     description: 'Staff with fewer than two submitted references.',
     icon: Users,
-    emptyMessage: 'All staff have the required references — excellent!',
+    emptyMessage: 'No staff currently listed as missing required references.',
   },
   {
     id: 'training-compliance',
     title: 'Training Compliance Report',
     description: 'Pending training assignments and due dates.',
     icon: GraduationCap,
-    emptyMessage: 'No pending training items — workforce is up to date!',
+    emptyMessage: 'No pending training items listed in this report.',
   },
   {
     id: 'supervision-overdue',
     title: 'Supervision Overdue Report',
     description: 'Staff without a supervision in the last 180 days.',
     icon: ClipboardList,
-    emptyMessage: 'No overdue supervisions — keep up the good work!',
+    emptyMessage: 'No overdue supervisions listed in this report.',
   },
   {
     id: 'appraisal-due',
     title: 'Appraisal Due Report',
     description: 'Staff without an appraisal in the last 12 months.',
     icon: Star,
-    emptyMessage: 'No appraisals overdue — reviews are on track!',
+    emptyMessage: 'No overdue appraisals listed in this report.',
   },
   {
     id: 'review-overdue',
     title: 'Review Due Report',
     description: 'Staff without a review in the last 60 days.',
     icon: FileText,
-    emptyMessage: 'No reviews overdue — progress reviews are on track!',
+    emptyMessage: 'No overdue reviews listed in this report.',
   },
   {
     id: 'staff-turnover',
@@ -186,7 +189,11 @@ const COLUMNS_BY_REPORT: Record<ReportId, ColumnDef[]> = {
   'staff-turnover': [
     { key: 'name', label: 'Name' },
     { key: 'lcacs', label: 'Staff Number' },
-    { key: 'employmentStatus', label: 'Employment Status' },
+    {
+      key: 'employmentStatus',
+      label: 'Employment Status',
+      render: (row) => employmentStatusLabel(row.employmentStatus == null ? null : String(row.employmentStatus)),
+    },
     { key: 'statusChangedDate', label: 'Status Changed Date' },
   ],
   'cqc-audit': [
@@ -252,15 +259,25 @@ function cellValue(row: PreviewRow, key: string) {
   return String(v);
 }
 
+function isReportId(value: string | null): value is ReportId {
+  return Boolean(value && REPORTS.some((r) => r.id === value));
+}
+
 export function HrReportsPage() {
   const token = localStorage.getItem('token');
   const isMobile = useMediaQuery('(max-width: 62em)');
-  const [selectedId, setSelectedId] = useState<ReportId>('dbs-renewal');
+  const [searchParams] = useSearchParams();
+  const [selectedId, setSelectedId] = useState<ReportId>(() => {
+    const fromQuery = searchParams.get('report');
+    return isReportId(fromQuery) ? fromQuery : 'dbs-renewal';
+  });
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [counts, setCounts] = useState<Partial<Record<ReportId, number>>>({});
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [lastGenerated, setLastGenerated] = useState<string | null>(null);
+  const [sortKey, setSortKey] = useState<string | null>('name');
+  const [sortReversed, setSortReversed] = useState(false);
 
   const selectedReport = useMemo(
     () => REPORTS.find((r) => r.id === selectedId) ?? REPORTS[0],
@@ -289,12 +306,21 @@ export function HrReportsPage() {
   );
 
   useEffect(() => {
+    const fromQuery = searchParams.get('report');
+    if (isReportId(fromQuery)) {
+      setSelectedId(fromQuery);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     const stored = localStorage.getItem(LAST_GENERATED_KEY);
     if (stored) setLastGenerated(stored);
   }, []);
 
   useEffect(() => {
     fetchPreview(selectedId, true);
+    setSortKey('name');
+    setSortReversed(false);
   }, [selectedId, fetchPreview]);
 
   useEffect(() => {
@@ -330,7 +356,14 @@ export function HrReportsPage() {
       a.download = `${selectedReport.title.replace(/\s+/g, '-').toLowerCase()}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
-      const label = new Date().toLocaleDateString('en-GB');
+      const label = new Date().toLocaleString('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
       localStorage.setItem(LAST_GENERATED_KEY, label);
       setLastGenerated(label);
     } catch (e) {
@@ -346,6 +379,18 @@ export function HrReportsPage() {
   };
 
   const columns = COLUMNS_BY_REPORT[selectedId];
+
+  const sortedRows = useMemo(() => {
+    const rows = preview?.rows ?? [];
+    if (!sortKey) return rows;
+    return [...rows].sort((a, b) => compareSortValues(a[sortKey], b[sortKey], sortReversed));
+  }, [preview, sortKey, sortReversed]);
+
+  const handleSort = (columnKey: string) => {
+    const next = nextSortState(sortKey, sortReversed, columnKey);
+    setSortKey(next.key);
+    setSortReversed(next.reversed);
+  };
 
   const reportSelector = (
     <Stack gap={6}>
@@ -378,8 +423,8 @@ export function HrReportsPage() {
                 <Icon size={18} />
               </ThemeIcon>
               <Box style={{ flex: 1, minWidth: 0 }}>
-                <Group gap={6} wrap="nowrap">
-                  <Text fw={700} size="sm" c={active ? 'white' : 'dark.7'} lineClamp={1}>
+                <Group gap={6} wrap="wrap" align="flex-start">
+                  <Text fw={700} size="sm" c={active ? 'white' : 'dark.7'} style={{ whiteSpace: 'normal' }}>
                     {report.title}
                   </Text>
                   {count !== undefined && (
@@ -387,13 +432,13 @@ export function HrReportsPage() {
                       size="xs"
                       variant={active ? 'white' : 'light'}
                       color={active ? 'green' : count > 0 ? 'orange' : 'gray'}
-                      style={active ? { color: BRAND_GREEN } : undefined}
+                      style={active ? { color: BRAND_GREEN, flexShrink: 0 } : { flexShrink: 0 }}
                     >
                       {count}
                     </Badge>
                   )}
                 </Group>
-                <Text size="xs" c={active ? 'rgba(255,255,255,0.9)' : 'dimmed'} lineClamp={2} mt={2}>
+                <Text size="xs" c={active ? 'rgba(255,255,255,0.9)' : 'dimmed'} mt={2} style={{ whiteSpace: 'normal' }}>
                   {report.description}
                 </Text>
               </Box>
@@ -421,14 +466,9 @@ export function HrReportsPage() {
         <Text c="dimmed" size="sm" mb="sm" maw={720}>
           Select a report to preview data and generate PDF
         </Text>
-        <Group gap="md" mb="xl">
-          <Badge variant="light" color="brandGreen.6" size="lg" radius="sm">
-            9 report types
-          </Badge>
-          <Text size="sm" c="dimmed">
-            Last generated: {lastGenerated || '—'}
-          </Text>
-        </Group>
+        <Text size="sm" c="dimmed" mb="xl" fw={600}>
+          Last generated: {lastGenerated || '—'}
+        </Text>
 
         <Box
           style={{
@@ -541,13 +581,20 @@ export function HrReportsPage() {
                     <Table.Thead>
                       <Table.Tr>
                         {columns.map((col) => (
-                          <Table.Th key={col.key}>{col.label}</Table.Th>
+                          <SortableTh
+                            key={col.key}
+                            label={col.label}
+                            columnKey={col.key}
+                            sorted={sortKey}
+                            reversed={sortReversed}
+                            onSort={handleSort}
+                          />
                         ))}
                         <Table.Th>Actions</Table.Th>
                       </Table.Tr>
                     </Table.Thead>
                     <Table.Tbody>
-                      {preview.rows.map((row, idx) => (
+                      {sortedRows.map((row, idx) => (
                         <Table.Tr key={`${row.userId ?? idx}-${idx}`}>
                           {columns.map((col) => (
                             <Table.Td key={col.key}>
