@@ -35,6 +35,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import { employmentStatusLabel } from '../utils/employmentStatus';
 
 const BRAND_GREEN = '#139639';
 const ROWS_PAGE_SIZE = 100;
@@ -436,15 +437,19 @@ export function HrAnalyticsPage() {
   const employmentTotal = employmentSlices.reduce((sum, s) => sum + s.count, 0);
 
   const overallPct = analytics?.overallCompliance?.percentage ?? hrStats?.staffCompliancePercentage ?? 0;
-  const fullyCompliant = analytics?.overallCompliance?.fullyCompliant ?? 0;
+  const fullyCompliant = analytics?.overallCompliance?.fullyCompliant;
   const totalStaff = analytics?.overallCompliance?.totalStaff ?? hrStats?.totalUsers ?? 0;
   const overallColor = overallPct < 50 ? 'red' : overallPct <= 75 ? 'yellow' : 'green';
+  const complianceSummary =
+    fullyCompliant == null
+      ? 'Compliance data incomplete'
+      : `${fullyCompliant} of ${totalStaff} staff fully compliant`;
 
   const statCards: StatCardConfig[] = [
     { label: 'Total Staff', value: hrStats?.totalUsers ?? 0, accent: BRAND_GREEN, icon: Users, tone: 'positive', trend: 'neutral' },
     { label: 'Active Staff', value: hrStats?.totalActive ?? 0, accent: BRAND_GREEN, icon: UserCheck, tone: 'positive', trend: 'neutral' },
-    { label: 'On Shadow', value: hrStats?.staffOnShadow ?? 0, accent: '#267FBA', icon: UserCog, tone: 'neutral', trend: 'neutral' },
-    { label: 'New Starters (90d)', value: hrStats?.newStarters ?? 0, accent: '#267FBA', icon: UserPlus, tone: 'positive', trend: 'neutral' },
+    { label: 'ON SHADOW', value: hrStats?.staffOnShadow ?? 0, accent: '#267FBA', icon: UserCog, tone: 'neutral', trend: 'neutral' },
+    { label: 'New starters (last 90 days)', value: hrStats?.newStarters ?? 0, accent: '#267FBA', icon: UserPlus, tone: 'positive', trend: 'neutral' },
     { label: 'Overall Compliance %', value: `${overallPct}%`, accent: overallColor === 'green' ? BRAND_GREEN : overallColor === 'yellow' ? '#F59F00' : '#E03131', icon: Shield, tone: overallColor === 'green' ? 'positive' : overallColor === 'yellow' ? 'warning' : 'critical', trend: 'neutral' },
     { label: 'DBS Declaration Due', value: hrStats?.dbsDeclarationDue ?? 0, accent: '#F59F00', icon: ShieldAlert, tone: 'warning', trend: 'neutral' },
     { label: 'Visa Expiring', value: hrStats?.visaExpiringSoon ?? 0, accent: '#F59F00', icon: Plane, tone: 'warning', trend: 'neutral' },
@@ -468,7 +473,7 @@ export function HrAnalyticsPage() {
     const rows = sortedRows.map((row) => [
       row.name,
       row.lcacs,
-      row.employmentStatus,
+      employmentStatusLabel(row.employmentStatus),
       row.dbsStatus,
       formatDate(row.visaExpiryDate),
       row.trainingStatus,
@@ -535,7 +540,14 @@ export function HrAnalyticsPage() {
                 style={{ borderLeft: `4px solid ${card.accent}`, overflow: 'hidden' }}
               >
                 <Group justify="space-between" align="flex-start" mb={6} wrap="nowrap">
-                  <Text size="xs" fw={700} c="dimmed" tt="uppercase" lineClamp={2} style={{ flex: 1 }}>
+                  <Text
+                    size="xs"
+                    fw={700}
+                    c="dimmed"
+                    tt={card.label === 'New starters (last 90 days)' ? undefined : 'uppercase'}
+                    lineClamp={2}
+                    style={{ flex: 1 }}
+                  >
                     {card.label}
                   </Text>
                   <ThemeIcon size="sm" variant="light" color={card.tone === 'critical' ? 'red' : card.tone === 'warning' ? 'yellow' : 'green'} radius="md">
@@ -578,9 +590,7 @@ export function HrAnalyticsPage() {
                   {loading ? '—' : `${overallPct}%`}
                 </Title>
                 <Text size="sm" c="dimmed" mb={8}>
-                  {loading
-                    ? 'Loading…'
-                    : `${fullyCompliant} of ${totalStaff} staff fully compliant`}
+                  {loading ? 'Loading…' : complianceSummary}
                 </Text>
               </Group>
             </Box>
@@ -716,7 +726,7 @@ export function HrAnalyticsPage() {
                       <Table.Td>{row.lcacs}</Table.Td>
                       <Table.Td>
                         <Badge variant="light" color="gray" size="sm">
-                          {row.employmentStatus.replace(/_/g, ' ')}
+                          {employmentStatusLabel(row.employmentStatus)}
                         </Badge>
                       </Table.Td>
                       <Table.Td>{statusBadge(row.dbsStatus, row.dbsCompliant)}</Table.Td>

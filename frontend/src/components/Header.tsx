@@ -90,8 +90,27 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
     };
 
     return (
-        <Group justify="space-between" px={{ base: 'sm', md: 'xl' }} h="100%" style={{ background: 'transparent', width: '100%', gap: 12, flexWrap: 'wrap' }}>
-            <Link to="/dashboard" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', color: 'inherit', gap: '12px', flexShrink: 0 }}>
+        <Group
+            justify="space-between"
+            align="center"
+            px={{ base: 'sm', md: 'xl' }}
+            h="100%"
+            wrap="nowrap"
+            style={{ background: 'transparent', width: '100%', gap: 12, minWidth: 0 }}
+        >
+            <Link
+                to="/dashboard"
+                style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    textDecoration: 'none',
+                    color: 'inherit',
+                    gap: '10px',
+                    flexShrink: 0,
+                    minWidth: 0,
+                    maxWidth: 'min(280px, 32%)',
+                }}
+            >
                 <Box
                     style={{
                         backgroundColor: 'white',
@@ -100,17 +119,32 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        boxShadow: '0 6px 12px rgba(0,0,0,0.1)'
+                        boxShadow: '0 6px 12px rgba(0,0,0,0.1)',
+                        flexShrink: 0,
                     }}
                 >
                     <img src="/assets/logo.png" alt="Lets Care All Logo" style={{ height: 36, width: 'auto' }} />
                 </Box>
-                <Box hiddenFrom="sm">
-                    <Text fw={900} size="lg" c="#1A1A1A" style={{ lineHeight: 1, letterSpacing: '-0.5px' }}>Lets Care All</Text>
+                <Box style={{ minWidth: 0 }} hiddenFrom="sm">
+                    <Text fw={900} size="lg" c="#1A1A1A" style={{ lineHeight: 1, letterSpacing: '-0.5px' }} truncate>
+                        Lets Care All
+                    </Text>
                 </Box>
-                <Box visibleFrom="sm">
-                    <Text fw={900} size="24px" c="#1A1A1A" style={{ lineHeight: 1, letterSpacing: '-0.5px' }}>Lets Care All</Text>
-                    <Text size="11px" c="#139639" opacity={0.9} fw={700} tt="uppercase" style={{ fontSize: '10px', letterSpacing: '1.5px', marginTop: '4px' }}>learning management portal</Text>
+                <Box style={{ minWidth: 0 }} visibleFrom="sm">
+                    <Text fw={900} size="24px" c="#1A1A1A" style={{ lineHeight: 1, letterSpacing: '-0.5px' }} truncate>
+                        Lets Care All
+                    </Text>
+                    <Text
+                        size="11px"
+                        c="#139639"
+                        opacity={0.9}
+                        fw={700}
+                        tt="uppercase"
+                        visibleFrom="lg"
+                        style={{ fontSize: '10px', letterSpacing: '1.5px', marginTop: '4px' }}
+                    >
+                        HR & COMPLIANCE PORTAL
+                    </Text>
                 </Box>
             </Link>
 
@@ -149,12 +183,15 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
                         }
                     }
                 }}
-                style={{ flex: 1, maxWidth: 700, margin: '0 auto' }}
+                style={{ flex: '1 1 180px', minWidth: 0, maxWidth: 700, margin: '0 auto' }}
                 styles={{
+                    root: { minWidth: 0 },
+                    wrapper: { minWidth: 0 },
                     input: {
                         backgroundColor: 'rgba(255, 255, 255, 0.9)',
                         border: '1px solid rgba(19, 150, 57, 0.35)',
                         color: '#333333',
+                        minWidth: 0,
                         '&::placeholder': { color: 'rgba(51, 51, 51, 0.6)' }
                     }
                 }}
@@ -162,7 +199,7 @@ export const TopHeader = ({ searchQuery, onSearch }: { searchQuery?: string, onS
             />
 
             {/* Right Side - Bell and Profile */}
-            <Group gap="sm" style={{ flexShrink: 0, marginLeft: 'auto', flexWrap: 'wrap' }}>
+            <Group gap="sm" wrap="nowrap" style={{ flexShrink: 0, marginLeft: 'auto' }}>
                 <Menu shadow="md" width={320} position="bottom-end" radius="md">
                     <Menu.Target>
                         <ActionIcon variant="filled" color="rgba(255,255,255,0.1)" size="lg" radius="xl">

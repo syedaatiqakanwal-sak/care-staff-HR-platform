@@ -15,6 +15,7 @@ import {
   Table,
   PasswordInput,
   FileButton,
+  Box,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { Lock, Upload, Download } from 'lucide-react';
@@ -23,7 +24,14 @@ import axios from 'axios';
 import { useCallback, useEffect, useState } from 'react';
 import { isPayrollRole, canMutate } from '../../utils/roles';
 import type { PayrollInfoDto, PayType } from '../../types/payroll';
-import { PAY_TYPE_OPTIONS, PAYROLL_DOC_TYPES } from '../../types/payroll';
+import {
+  PAY_TYPE_OPTIONS,
+  PAYROLL_DOC_TYPES,
+  CONTRACT_TYPE_OPTIONS,
+  PENSION_STATUS_OPTIONS,
+  mapContractType,
+  mapPensionStatus,
+} from '../../types/payroll';
 
 interface PayrollTabProps {
   profile: { user?: { id: string }; id?: string };
@@ -49,8 +57,8 @@ export function PayrollTab({ profile }: PayrollTabProps) {
 
   const [salaryOrRate, setSalaryOrRate] = useState('');
   const [payType, setPayType] = useState<PayType | null>('SALARY');
-  const [contractType, setContractType] = useState('');
-  const [pensionStatus, setPensionStatus] = useState('');
+  const [contractType, setContractType] = useState<string | null>(null);
+  const [pensionStatus, setPensionStatus] = useState<string | null>(null);
   const [payrollNotes, setPayrollNotes] = useState('');
   const [bankDetails, setBankDetails] = useState('');
   const [docType, setDocType] = useState('HMRC');
@@ -71,8 +79,18 @@ export function PayrollTab({ profile }: PayrollTabProps) {
       setData(p);
       setSalaryOrRate(p.salaryOrRate || '');
       setPayType(p.payType);
-      setContractType(p.contractType || '');
-      setPensionStatus(p.pensionStatus || '');
+      const mappedContract = mapContractType(p.contractType);
+      setContractType(
+        mappedContract && (CONTRACT_TYPE_OPTIONS as readonly string[]).includes(mappedContract)
+          ? mappedContract
+          : mappedContract || null,
+      );
+      const mappedPension = mapPensionStatus(p.pensionStatus);
+      setPensionStatus(
+        mappedPension && (PENSION_STATUS_OPTIONS as readonly string[]).includes(mappedPension)
+          ? mappedPension
+          : mappedPension || null,
+      );
       setPayrollNotes(p.payrollNotes || '');
       setDocuments(docsRes.data);
     } catch {
@@ -168,6 +186,25 @@ export function PayrollTab({ profile }: PayrollTabProps) {
     );
   }
 
+  const payTypeLabel =
+    payType === 'SALARY' ? 'per year' : payType === 'HOURLY' ? 'per hour' : null;
+  const salarySummary =
+    salaryOrRate.trim() && payTypeLabel ? `£${salaryOrRate.trim()} ${payTypeLabel}` : null;
+
+  // Ensure Select can show a legacy value that is not in the option list
+  const contractData = [
+    ...CONTRACT_TYPE_OPTIONS.map((o) => ({ value: o, label: o })),
+    ...(contractType && !(CONTRACT_TYPE_OPTIONS as readonly string[]).includes(contractType)
+      ? [{ value: contractType, label: contractType }]
+      : []),
+  ];
+  const pensionData = [
+    ...PENSION_STATUS_OPTIONS.map((o) => ({ value: o, label: o })),
+    ...(pensionStatus && !(PENSION_STATUS_OPTIONS as readonly string[]).includes(pensionStatus)
+      ? [{ value: pensionStatus, label: pensionStatus }]
+      : []),
+  ];
+
   return (
     <Stack gap="xl">
       <Alert color="red" variant="light" icon={<Lock size={16} />}>
@@ -175,22 +212,36 @@ export function PayrollTab({ profile }: PayrollTabProps) {
         encrypted at rest and never shown in full.
       </Alert>
 
-      <Paper p="xl" radius="md" withBorder>
-        <Group justify="space-between" mb="lg">
-          <Title order={4}>Payroll information</Title>
-          <Badge color="red" variant="outline">
-            Admin / HR only
-          </Badge>
-        </Group>
+      <Paper p="xl" radius="md" withBorder style={{ overflow: 'visible' }}>
+        <Box
+          style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 20,
+            background: 'var(--mantine-color-body, #ffffff)',
+            margin: '-24px -24px 16px',
+            padding: '16px 24px',
+            borderBottom: '1px solid var(--mantine-color-gray-2)',
+          }}
+        >
+          <Group justify="space-between" wrap="wrap" gap="sm">
+            <Title order={4}>Payroll information</Title>
+            <Badge color="red" variant="outline">
+              Admin / HR only
+            </Badge>
+          </Group>
+        </Box>
 
         <Stack gap="md" maw={560}>
-          <Group grow>
+          <Group grow align="flex-start">
             <TextInput
               label="Salary or hourly rate"
               value={salaryOrRate}
               onChange={(e) => setSalaryOrRate(e.currentTarget.value)}
               readOnly={!canEdit}
-              placeholder="e.g. 28500 or 12.50"
+              placeholder="12.50"
+              leftSection={<Text size="sm" fw={700} c="dimmed">£</Text>}
+              leftSectionWidth={28}
             />
             <Select
               label="Pay type"
@@ -201,17 +252,28 @@ export function PayrollTab({ profile }: PayrollTabProps) {
               disabled={!canEdit}
             />
           </Group>
-          <TextInput
+          {salarySummary && (
+            <Text size="sm" c="dimmed">
+              {salarySummary}
+            </Text>
+          )}
+          <Select
             label="Contract type"
+            data={contractData}
             value={contractType}
-            onChange={(e) => setContractType(e.currentTarget.value)}
-            readOnly={!canEdit}
+            onChange={setContractType}
+            clearable
+            disabled={!canEdit}
+            placeholder="Select contract type"
           />
-          <TextInput
+          <Select
             label="Pension status"
+            data={pensionData}
             value={pensionStatus}
-            onChange={(e) => setPensionStatus(e.currentTarget.value)}
-            readOnly={!canEdit}
+            onChange={setPensionStatus}
+            clearable
+            disabled={!canEdit}
+            placeholder="Select pension status"
           />
 
           <Paper p="md" withBorder radius="md" bg="gray.0">

@@ -27,6 +27,7 @@ import {
     PanelLeft,
     Database,
     CalendarCheck,
+    GraduationCap,
     type LucideIcon,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -40,9 +41,11 @@ import {
     isStrictAdmin,
     roleLabel,
 } from '../utils/roles';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useSidebar } from '../contexts/SidebarContext';
+
+const SIDEBAR_AUTO_CLOSE_MS = 30_000;
 
 const ICON_SIZE = 20;
 const BRAND_GREEN = '#139639';
@@ -76,6 +79,7 @@ const NAV_SECTIONS: NavSection[] = [
         title: 'LEARNING',
         items: [
             { link: '/courses', label: 'Courses', icon: BookOpen },
+            { link: '/dashboard/training-overview', label: 'Training', icon: GraduationCap },
             // Policies temporarily hidden from HR sidebar — re-enable when needed:
             // { link: '/dashboard/policies', label: 'Policies', icon: FileText },
         ],
@@ -177,6 +181,12 @@ function isNavItemActive(link: string, pathname: string, search: string): boolea
     if (link === '/dashboard/reports') {
         return pathname === '/dashboard/reports';
     }
+    if (link === '/dashboard/training-overview') {
+        return (
+            pathname === '/dashboard/training-overview' ||
+            pathname.startsWith('/dashboard/training-overview/')
+        );
+    }
     return pathname === link.split('?')[0];
 }
 
@@ -187,6 +197,7 @@ function shouldShowNavItem(item: NavItem, dashboardUser: boolean, strictAdmin: b
         (item.label === 'Compliance' ||
             item.label === 'Staff' ||
             item.label === 'Add Staff' ||
+            item.label === 'Training' ||
             item.label === 'Reference' ||
             item.label === 'DBS' ||
             item.label === 'Right to Work' ||
@@ -213,9 +224,59 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
     const dashboardUser = hasDashboardAccess();
     const strictAdmin = isStrictAdmin();
     const portalTitle = dashboardUser ? 'Admin Portal' : 'Staff Portal';
-    const portalSubtitle = roleLabel() === 'Admin' ? 'Administrator' : roleLabel();
+    const portalSubtitle = roleLabel();
 
     const [unreadPolicyCount, setUnreadPolicyCount] = useState(0);
+    const autoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const collapsedRef = useRef(collapsed);
+    collapsedRef.current = collapsed;
+
+    const clearSidebarTimers = () => {
+        if (autoCloseTimer.current) {
+            clearTimeout(autoCloseTimer.current);
+            autoCloseTimer.current = null;
+        }
+        if (inactivityTimer.current) {
+            clearTimeout(inactivityTimer.current);
+            inactivityTimer.current = null;
+        }
+    };
+
+    const collapseSidebar = () => {
+        if (!collapsedRef.current) {
+            toggle();
+        }
+    };
+
+    const startAutoCloseTimer = () => {
+        if (autoCloseTimer.current) clearTimeout(autoCloseTimer.current);
+        autoCloseTimer.current = setTimeout(() => {
+            autoCloseTimer.current = null;
+            collapseSidebar();
+        }, SIDEBAR_AUTO_CLOSE_MS);
+    };
+
+    const startInactivityTimer = () => {
+        if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+        inactivityTimer.current = setTimeout(() => {
+            inactivityTimer.current = null;
+            collapseSidebar();
+        }, SIDEBAR_AUTO_CLOSE_MS);
+    };
+
+    // Behavior 1: auto-collapse 30s after expanding; clear when collapsed
+    useEffect(() => {
+        if (collapsed) {
+            clearSidebarTimers();
+            return;
+        }
+        startAutoCloseTimer();
+        return () => {
+            clearSidebarTimers();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run on collapsed changes
+    }, [collapsed]);
 
     useEffect(() => {
         if (role !== 'staff' || !token) return;
@@ -317,12 +378,26 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
         <>
             <style>{sidebarStyles}</style>
             <Box
-                px={collapsed ? 'sm' : 'md'}
                 py="md"
                 h="100%"
                 miw={0}
                 w="100%"
                 maw="100%"
+                onMouseMove={() => {
+                    if (collapsed) return;
+                    startInactivityTimer();
+                }}
+                onMouseEnter={() => {
+                    if (collapsed) return;
+                    if (inactivityTimer.current) {
+                        clearTimeout(inactivityTimer.current);
+                        inactivityTimer.current = null;
+                    }
+                }}
+                onMouseLeave={() => {
+                    if (collapsed) return;
+                    startInactivityTimer();
+                }}
                 style={{
                     display: 'flex',
                     flexDirection: 'column',
@@ -332,6 +407,8 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
                     position: 'relative',
                     overflow: 'hidden',
                     boxShadow: '4px 0 18px rgba(15, 23, 42, 0.04)',
+                    paddingLeft: collapsed ? 8 : 16,
+                    paddingRight: collapsed ? 8 : 16,
                 }}
             >
                 {!hideHeader && (
@@ -423,7 +500,7 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
                     ))}
                 </Stack>
 
-                <Divider color="#E5E7EB" mt="md" mb="md" style={{ flexShrink: 0 }} />
+                <Divider color="#E5E7EB" mt="sm" mb="sm" style={{ flexShrink: 0 }} />
 
                 <Box style={{ flexShrink: 0 }}>
                     <Tooltip label="Sign Out" position="right" disabled={!collapsed}>
@@ -440,15 +517,15 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
                                 navigate('/');
                             }}
                             style={{
-                                padding: collapsed ? '12px 8px' : '12px 14px',
+                                padding: collapsed ? '8px 6px' : '8px 12px',
                             }}
                         >
-                            <Group justify={collapsed ? 'center' : 'flex-start'} wrap="nowrap" gap={12}>
+                            <Group justify={collapsed ? 'center' : 'flex-start'} wrap="nowrap" gap={10}>
                                 <Box
                                     style={{
-                                        width: 36,
-                                        height: 36,
-                                        borderRadius: 10,
+                                        width: 28,
+                                        height: 28,
+                                        borderRadius: 8,
                                         background: 'rgba(239, 68, 68, 0.12)',
                                         display: 'inline-flex',
                                         alignItems: 'center',
@@ -456,15 +533,12 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
                                         flexShrink: 0,
                                     }}
                                 >
-                                    <LogOut size={18} color="#EF4444" strokeWidth={2.2} />
+                                    <LogOut size={16} color="#EF4444" strokeWidth={2.2} />
                                 </Box>
                                 {!collapsed && (
                                     <Box style={{ minWidth: 0 }}>
-                                        <Text fw={700} size="sm" c="#EF4444" style={{ lineHeight: 1.2 }}>
+                                        <Text fw={700} c="#EF4444" style={{ lineHeight: 1.2, fontSize: 12 }}>
                                             Sign Out
-                                        </Text>
-                                        <Text size="xs" c="#9CA3AF" fw={500} mt={2} style={{ lineHeight: 1.2 }}>
-                                            End current session
                                         </Text>
                                     </Box>
                                 )}

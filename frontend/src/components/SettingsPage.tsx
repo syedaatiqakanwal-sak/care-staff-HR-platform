@@ -65,7 +65,7 @@ export const SettingsPage = () => {
         <Paper p={{ base: 'md', md: 'xl' }} radius="24px" shadow="xs">
             <Box mb={{ base: 'md', md: 'xl' }}>
                 <Title order={4} size={28} fw={900} c="brandBlue.9">Account Settings</Title>
-                <Text size="sm" c="dimmed" fw={600}>Manage your account settings and integrations.</Text>
+                <Text size="sm" c="dimmed" fw={600}>Update your password and manage organisation integrations.</Text>
             </Box>
 
             <Stack gap="md">
@@ -143,7 +143,7 @@ export const SettingsPage = () => {
                                     <Box>
                                         <Text fw={700} size="lg" c="dark">API Tokens</Text>
                                         <Text size="sm" c="dimmed">
-                                            Manage API tokens for n8n automation and integrations
+                                            Create and manage secure tokens for API access and automation integrations.
                                         </Text>
                                     </Box>
                                 </Group>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
     Container,
     Paper,
@@ -36,6 +36,8 @@ import axios from 'axios';
 import { notifications } from '@mantine/notifications';
 import { ReferenceSubmissionView } from './references/ReferenceSubmissionView';
 import { AppConfirmModal } from './AppConfirmModal';
+import { SortableTh, compareSortValues, nextSortState } from './SortableTh';
+import { DeleteSubmittedReferenceModal, ReferenceFlagBadges } from './references/refereeChecks';
 
 interface Reference {
     id: string;
@@ -56,6 +58,9 @@ interface Reference {
     lastReminderSentAt?: string | null;
     ipAddress: string | null;
     submissionData?: any;
+    isSelfReference?: boolean;
+    isCompanyEmail?: boolean;
+    flags?: string[];
 }
 
 interface Analytics {
@@ -82,6 +87,8 @@ export const ReferenceAnalyticsPage = () => {
     const [confirmDeleteRef, setConfirmDeleteRef] = useState<Reference | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [confirmReminderRef, setConfirmReminderRef] = useState<Reference | null>(null);
+    const [sortKey, setSortKey] = useState<string | null>('createdAt');
+    const [sortReversed, setSortReversed] = useState(true);
 
     const MAX_REMINDERS = 4;
 
@@ -164,9 +171,57 @@ export const ReferenceAnalyticsPage = () => {
         return 'N/A';
     };
 
-    const filteredReferences = statusFilter
-        ? references.filter((ref) => ref.status.toLowerCase() === statusFilter.toLowerCase())
-        : references;
+    const filteredReferences = useMemo(() => {
+        const base = statusFilter
+            ? references.filter((ref) => ref.status.toLowerCase() === statusFilter.toLowerCase())
+            : references;
+        if (!sortKey) return base;
+        return [...base].sort((a, b) => {
+            const left =
+                sortKey === 'staffName'
+                    ? getCandidateName(a)
+                    : sortKey === 'name'
+                      ? a.name
+                      : sortKey === 'email'
+                        ? a.email
+                        : sortKey === 'referenceType'
+                          ? a.referenceType
+                          : sortKey === 'status'
+                            ? a.status
+                            : sortKey === 'reminderCount'
+                              ? a.reminderCount || 0
+                              : sortKey === 'openedAt'
+                                ? a.openedAt
+                                : sortKey === 'submittedAt'
+                                  ? a.submittedAt
+                                  : a.createdAt;
+            const right =
+                sortKey === 'staffName'
+                    ? getCandidateName(b)
+                    : sortKey === 'name'
+                      ? b.name
+                      : sortKey === 'email'
+                        ? b.email
+                        : sortKey === 'referenceType'
+                          ? b.referenceType
+                          : sortKey === 'status'
+                            ? b.status
+                            : sortKey === 'reminderCount'
+                              ? b.reminderCount || 0
+                              : sortKey === 'openedAt'
+                                ? b.openedAt
+                                : sortKey === 'submittedAt'
+                                  ? b.submittedAt
+                                  : b.createdAt;
+            return compareSortValues(left, right, sortReversed);
+        });
+    }, [references, statusFilter, sortKey, sortReversed]);
+
+    const handleSort = (columnKey: string) => {
+        const next = nextSortState(sortKey, sortReversed, columnKey);
+        setSortKey(next.key);
+        setSortReversed(next.reversed);
+    };
 
     const handleViewReference = async (ref: Reference) => {
         try {
@@ -327,7 +382,12 @@ export const ReferenceAnalyticsPage = () => {
         }
     };
 
-    const confirmDeleteReference = async () => {
+    const isSubmittedReference = (ref: Reference) => {
+        const status = String(ref.status || '').toLowerCase();
+        return status === 'submitted' || status === 'completed' || !!ref.submittedAt;
+    };
+
+    const confirmDeleteReference = async (reason?: string) => {
         const ref = confirmDeleteRef;
         if (!ref) return;
         try {
@@ -335,6 +395,7 @@ export const ReferenceAnalyticsPage = () => {
             const token = localStorage.getItem('token');
             await axios.delete(`/api/v1/references/${ref.id}`, {
                 headers: { Authorization: `Bearer ${token}` },
+                ...(reason ? { data: { reason } } : {}),
             });
             notifications.show({
                 title: 'Reference deleted',
@@ -577,15 +638,15 @@ export const ReferenceAnalyticsPage = () => {
                         >
                             <Table.Thead>
                                 <Table.Tr>
-                                    <Table.Th>Learner Name</Table.Th>
-                                    <Table.Th>Referee's Name</Table.Th>
-                                    <Table.Th>Email</Table.Th>
-                                    <Table.Th>Type</Table.Th>
-                                    <Table.Th>Email Sent</Table.Th>
-                                    <Table.Th>Opened</Table.Th>
-                                    <Table.Th>Submitted</Table.Th>
-                                    <Table.Th>Status</Table.Th>
-                                    <Table.Th>Reminders</Table.Th>
+                                    <SortableTh label="Staff Name" columnKey="staffName" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Referee's Name" columnKey="name" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Email" columnKey="email" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Type" columnKey="referenceType" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Email Sent" columnKey="createdAt" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Opened" columnKey="openedAt" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Submitted" columnKey="submittedAt" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Status" columnKey="status" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
+                                    <SortableTh label="Reminders" columnKey="reminderCount" sorted={sortKey} reversed={sortReversed} onSort={handleSort} />
                                     <Table.Th>Actions</Table.Th>
                                 </Table.Tr>
                             </Table.Thead>
@@ -604,7 +665,12 @@ export const ReferenceAnalyticsPage = () => {
                                             <Table.Td>
                                                 <Text fw={500}>{getCandidateName(ref)}</Text>
                                             </Table.Td>
-                                            <Table.Td>{ref.name}</Table.Td>
+                                            <Table.Td>
+                                                <Stack gap={4}>
+                                                    <Text size="sm">{ref.name}</Text>
+                                                    <ReferenceFlagBadges reference={ref} />
+                                                </Stack>
+                                            </Table.Td>
                                             <Table.Td>
                                                 <Text size="sm">{ref.email}</Text>
                                             </Table.Td>
@@ -709,7 +775,7 @@ export const ReferenceAnalyticsPage = () => {
                     <Title order={3} style={{ color: '#1A1D21' }}>
                         {selectedReference?.referenceType === 'personal'
                             ? 'Character Reference Request Form'
-                            : 'Professional Reference Form'}
+                            : 'Reference Form'}
                     </Title>
                 }
                 size="1000px"
@@ -751,8 +817,22 @@ export const ReferenceAnalyticsPage = () => {
                 onConfirm={confirmSendSingleReminder}
             />
 
+            <DeleteSubmittedReferenceModal
+                opened={!!confirmDeleteRef && isSubmittedReference(confirmDeleteRef)}
+                loading={!!deletingId}
+                description={
+                    confirmDeleteRef
+                        ? `You are about to delete the submitted reference for ${getCandidateName(confirmDeleteRef)} from referee ${confirmDeleteRef.name}.`
+                        : ''
+                }
+                onCancel={() => {
+                    if (!deletingId) setConfirmDeleteRef(null);
+                }}
+                onConfirm={(reason) => confirmDeleteReference(reason)}
+            />
+
             <AppConfirmModal
-                opened={!!confirmDeleteRef}
+                opened={!!confirmDeleteRef && !isSubmittedReference(confirmDeleteRef)}
                 loading={!!deletingId}
                 options={
                     confirmDeleteRef
@@ -767,7 +847,7 @@ export const ReferenceAnalyticsPage = () => {
                 onCancel={() => {
                     if (!deletingId) setConfirmDeleteRef(null);
                 }}
-                onConfirm={confirmDeleteReference}
+                onConfirm={() => confirmDeleteReference()}
             />
         </Container>
     );

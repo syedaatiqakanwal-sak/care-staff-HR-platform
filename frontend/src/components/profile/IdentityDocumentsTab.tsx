@@ -14,7 +14,6 @@ import {
   Select,
   SegmentedControl,
   Divider,
-  Checkbox,
   Box,
   Modal,
 } from '@mantine/core';
@@ -352,7 +351,7 @@ export function IdentityDocumentsTab({
           <ClipboardCheck size={22} color="#139639" />
           <Stack gap={2}>
             <Title order={4} size={18} fw={800}>
-              Initial Document check
+              Initial document check
             </Title>
             <Text size="sm" c="dimmed">
               Passport, nationality, share code, and right to work documents.
@@ -387,10 +386,6 @@ export function IdentityDocumentsTab({
             <Text size="sm" fw={600}>
               Upload passport
             </Text>
-            <Text size="xs" c="dimmed">
-              Linked to passport number{profile.passportNumber ? ` (${profile.passportNumber})` : ''}.
-              Use Issue date and Expiry date below for this passport file.
-            </Text>
             <DocumentUploadForm
               targetUserId={targetUserId!}
               onUploaded={refetch}
@@ -400,6 +395,10 @@ export function IdentityDocumentsTab({
                 if (expiryDate) onProfileChange?.('passportExpiry', expiryDate);
               }}
             />
+            <Text size="xs" c="dimmed">
+              Linked to passport number{profile.passportNumber ? ` (${profile.passportNumber})` : ''}.
+              Use issue date and expiry date on the upload form for this passport file.
+            </Text>
           </Stack>
         )}
         {passportDocs.length > 0 && (
@@ -460,7 +459,7 @@ export function IdentityDocumentsTab({
         <Group mb="md" gap="sm" align="flex-start">
           <Shield size={20} color="#267FBA" />
           <Stack gap={0}>
-            <Title order={5}>Right to Work (RTW)</Title>
+            <Title order={5}>Right to work (RTW)</Title>
             <Text size="xs" c="dimmed">
               Visa, BRP, and right to work verification
             </Text>
@@ -468,7 +467,7 @@ export function IdentityDocumentsTab({
         </Group>
         <Stack gap="md">
           <BoxField
-            label="UK National?"
+            label="UK national?"
             value={boolToSegment(profile.isUkNational)}
             editable={editable}
             onChange={(v) => onProfileChange?.('isUkNational', segmentToBool(v))}
@@ -476,7 +475,7 @@ export function IdentityDocumentsTab({
 
           {showEeaQuestion && (
             <BoxField
-              label="European Community (EC) / EEA National?"
+              label="European Community (EC) / EEA national?"
               value={boolToSegment(profile.isEeaNational)}
               editable={editable}
               onChange={(v) => onProfileChange?.('isEeaNational', segmentToBool(v))}
@@ -502,7 +501,7 @@ export function IdentityDocumentsTab({
                   }
                 />
                 <TextInput
-                  label="Visa Number / BRP Card Number or Share Code"
+                  label="Visa number / BRP card number or share code"
                   value={profile.visaOrBrpNumber ?? ''}
                   readOnly={!editable}
                   onChange={(e) =>
@@ -543,14 +542,14 @@ export function IdentityDocumentsTab({
                 />
               </SimpleGrid>
 
-              <Checkbox
+              <BoxField
                 label="Right to work check completed?"
-                checked={Boolean(profile.rightToWorkCheckCompleted)}
-                disabled={!editable}
-                onChange={(e) => {
-                  const checked = e.currentTarget.checked;
-                  onProfileChange?.('rightToWorkCheckCompleted', checked);
-                  if (!checked) {
+                value={boolToSegment(profile.rightToWorkCheckCompleted)}
+                editable={editable}
+                onChange={(v) => {
+                  const next = segmentToBool(v);
+                  onProfileChange?.('rightToWorkCheckCompleted', next === true);
+                  if (next !== true) {
                     onProfileChange?.('rightToWorkCheckDate', null);
                     onProfileChange?.('rightToWorkCheckExpiryDate', null);
                   }
@@ -576,7 +575,7 @@ export function IdentityDocumentsTab({
                     }
                   />
                   <TextInput
-                    label="RIGHT TO WORK EXPIRY DATE"
+                    label="Right to work expiry date"
                     type="date"
                     value={
                       profile.rightToWorkCheckExpiryDate
@@ -598,7 +597,7 @@ export function IdentityDocumentsTab({
 
           <Box mt={16}>
               <Text fw={600} size="sm" mb={8}>
-                Share Code Document
+                Share code document
               </Text>
               {shareCodeDocumentName ? (
                 <Group gap={8}>
@@ -615,7 +614,7 @@ export function IdentityDocumentsTab({
                     onClick={() => shareCodeFileInputRef.current?.click()}
                     loading={shareCodeUploading}
                   >
-                    Replace Document
+                    Replace document
                   </Button>
                 </Group>
               ) : (
@@ -630,7 +629,7 @@ export function IdentityDocumentsTab({
                     onClick={() => shareCodeFileInputRef.current?.click()}
                     loading={shareCodeUploading}
                   >
-                    Upload Document
+                    Upload document
                   </Button>
                 </Group>
               )}
@@ -645,7 +644,7 @@ export function IdentityDocumentsTab({
 
           <Box mt={16}>
               <Text fw={600} size="sm" mb={8}>
-                Right to Work Document
+                Right to work document
               </Text>
               {rtwDocumentName ? (
                 <Group gap={8}>
@@ -662,7 +661,7 @@ export function IdentityDocumentsTab({
                     onClick={() => rtwFileInputRef.current?.click()}
                     loading={rtwUploading}
                   >
-                    Replace Document
+                    Replace document
                   </Button>
                 </Group>
               ) : (
@@ -677,7 +676,7 @@ export function IdentityDocumentsTab({
                     onClick={() => rtwFileInputRef.current?.click()}
                     loading={rtwUploading}
                   >
-                    Upload Document
+                    Upload document
                   </Button>
                 </Group>
               )}
@@ -729,7 +728,7 @@ export function IdentityDocumentsTab({
         <Group mb="md" gap="sm" align="flex-start">
           <Shield size={20} color="#267FBA" />
           <Stack gap={0}>
-            <Title order={5}>Further Right to Work (RTW)</Title>
+            <Title order={5}>Further right to work (RTW)</Title>
             <Text size="xs" c="dimmed">
               Stored independently from the initial RTW fields
             </Text>
@@ -737,7 +736,7 @@ export function IdentityDocumentsTab({
         </Group>
         <Stack gap="md">
           <BoxField
-            label="UK National?"
+            label="UK national?"
             value={boolToSegment(profile.furtherIsUkNational)}
             editable={editable}
             onChange={(v) => onProfileChange?.('furtherIsUkNational', segmentToBool(v))}
@@ -745,7 +744,7 @@ export function IdentityDocumentsTab({
 
           {showFurtherEeaQuestion && (
             <BoxField
-              label="European Community (EC) / EEA National?"
+              label="European Community (EC) / EEA national?"
               value={boolToSegment(profile.furtherIsEeaNational)}
               editable={editable}
               onChange={(v) => onProfileChange?.('furtherIsEeaNational', segmentToBool(v))}
@@ -771,7 +770,7 @@ export function IdentityDocumentsTab({
                   }
                 />
                 <TextInput
-                  label="Visa Number / BRP Card Number or Share Code"
+                  label="Visa number / BRP card number or share code"
                   value={profile.furtherVisaOrBrpNumber ?? ''}
                   readOnly={!editable}
                   onChange={(e) =>
@@ -812,14 +811,14 @@ export function IdentityDocumentsTab({
                 />
               </SimpleGrid>
 
-              <Checkbox
+              <BoxField
                 label="Right to work check completed?"
-                checked={Boolean(profile.furtherRightToWorkCheckCompleted)}
-                disabled={!editable}
-                onChange={(e) => {
-                  const checked = e.currentTarget.checked;
-                  onProfileChange?.('furtherRightToWorkCheckCompleted', checked);
-                  if (!checked) {
+                value={boolToSegment(profile.furtherRightToWorkCheckCompleted)}
+                editable={editable}
+                onChange={(v) => {
+                  const next = segmentToBool(v);
+                  onProfileChange?.('furtherRightToWorkCheckCompleted', next === true);
+                  if (next !== true) {
                     onProfileChange?.('furtherRightToWorkCheckDate', null);
                     onProfileChange?.('furtherRightToWorkCheckExpiryDate', null);
                   }
@@ -845,7 +844,7 @@ export function IdentityDocumentsTab({
                     }
                   />
                   <TextInput
-                    label="RIGHT TO WORK EXPIRY DATE"
+                    label="Right to work expiry date"
                     type="date"
                     value={
                       profile.furtherRightToWorkCheckExpiryDate
@@ -867,7 +866,7 @@ export function IdentityDocumentsTab({
 
           <Box mt={16}>
               <Text fw={600} size="sm" mb={8}>
-                Share Code Document
+                Share code document
               </Text>
               {furtherShareCodeDocumentName ? (
                 <Group gap={8}>
@@ -884,7 +883,7 @@ export function IdentityDocumentsTab({
                     onClick={() => furtherShareCodeFileInputRef.current?.click()}
                     loading={furtherShareCodeUploading}
                   >
-                    Replace Document
+                    Replace document
                   </Button>
                 </Group>
               ) : (
@@ -899,7 +898,7 @@ export function IdentityDocumentsTab({
                     onClick={() => furtherShareCodeFileInputRef.current?.click()}
                     loading={furtherShareCodeUploading}
                   >
-                    Upload Document
+                    Upload document
                   </Button>
                 </Group>
               )}
@@ -914,7 +913,7 @@ export function IdentityDocumentsTab({
 
           <Box mt={16}>
               <Text fw={600} size="sm" mb={8}>
-                Right to Work Document
+                Right to work document
               </Text>
               {furtherRtwDocumentName ? (
                 <Group gap={8}>
@@ -931,7 +930,7 @@ export function IdentityDocumentsTab({
                     onClick={() => furtherRtwFileInputRef.current?.click()}
                     loading={furtherRtwUploading}
                   >
-                    Replace Document
+                    Replace document
                   </Button>
                 </Group>
               ) : (
@@ -946,7 +945,7 @@ export function IdentityDocumentsTab({
                     onClick={() => furtherRtwFileInputRef.current?.click()}
                     loading={furtherRtwUploading}
                   >
-                    Upload Document
+                    Upload document
                   </Button>
                 </Group>
               )}

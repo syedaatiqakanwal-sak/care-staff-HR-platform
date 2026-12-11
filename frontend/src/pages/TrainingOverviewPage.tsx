@@ -16,6 +16,7 @@ import {
 } from '@mantine/core';
 import { GraduationCap, Home, Users } from 'lucide-react';
 import api from '../utils/api';
+import { employmentStatusLabel } from '../utils/employmentStatus';
 
 type TrainingCounts = {
     total: number;
@@ -306,7 +307,7 @@ export function TrainingOverviewPage() {
                                     color="teal"
                                     style={{ position: 'absolute', bottom: 0, right: 0 }}
                                 >
-                                    {row.employmentStatus || 'ACTIVE'}
+                                    {employmentStatusLabel(row.employmentStatus || 'ACTIVE')}
                                 </Badge>
                             </Box>
                         </Paper>

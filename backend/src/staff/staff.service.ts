@@ -958,6 +958,8 @@ export class StaffService {
             supervisions: number;
             dueToday: number;
             totalUpcoming: number;
+            notScheduled: number;
+            neverReviewed: number;
         };
         records: Array<{
             id: string;
@@ -967,8 +969,11 @@ export class StaffService {
             staffProfileId: string | null;
             userId: string | null;
             dateOfReview: string;
-            status: 'upcoming' | 'due_today' | 'overdue' | 'completed';
+            status: 'upcoming' | 'due_today' | 'overdue' | 'completed' | 'NOT_SCHEDULED';
             notes: string | null;
+            /** Only set on NOT_SCHEDULED rows. Same definition as the Review Due report. */
+            neverReviewed?: boolean;
+            lastReviewDate?: string | null;
         }>;
     }> {
         await this.processDueScheduleNotifications();
@@ -1011,6 +1016,61 @@ export class StaffService {
         });
 
         const openRows = records.filter((r) => r.status === 'upcoming' || r.status === 'due_today');
+
+        // Active staff with nothing booked in the same window as the list above.
+        // "Never reviewed" reuses the Review Due report rule (HrReportsService.queryReviewOverdueRows):
+        // account older than 60 days and no review form with a date at all.
+        const unscheduledRaw = (await this.staffRepository.query(
+            `
+            SELECT sp.id AS "staffProfileId",
+                   sp."userId" AS "userId",
+                   sp."firstName" AS "firstName",
+                   sp."lastName" AS "lastName",
+                   (SELECT MAX(rf."dateOfReview")::text
+                      FROM review_forms rf
+                     WHERE rf."staffId" = sp.id AND rf."formType" = 'review') AS "lastReviewDate",
+                   (u."createdAt" < NOW() - INTERVAL '60 days') AS "pastGracePeriod"
+            FROM staff_profiles sp
+            JOIN users u ON u.id = sp."userId" AND u.role = 'STAFF'
+            WHERE COALESCE(sp."employmentStatus"::text, 'ACTIVE') = 'ACTIVE'
+              AND NOT EXISTS (
+                SELECT 1 FROM review_forms rf
+                 WHERE rf."staffId" = sp.id
+                   AND rf."dateOfReview" IS NOT NULL
+                   AND rf."dateOfReview" >= $1::date
+              )
+            ORDER BY sp."lastName" NULLS LAST, sp."firstName" NULLS LAST
+            `,
+            [fromStr],
+        )) as Array<{
+            staffProfileId: string;
+            userId: string | null;
+            firstName: string | null;
+            lastName: string | null;
+            lastReviewDate: string | null;
+            pastGracePeriod: boolean;
+        }>;
+
+        const unscheduledRecords = unscheduledRaw.map((row) => {
+            const neverReviewed = !!row.pastGracePeriod && !row.lastReviewDate;
+            const staffName =
+                `${row.firstName || ''} ${row.lastName || ''}`.replace(/\s+/g, ' ').trim() || '—';
+            return {
+                id: `not-scheduled-${row.staffProfileId}`,
+                // Never-reviewed staff are listed under Reviews so they show in the Overdue Reviews view.
+                formType: neverReviewed ? 'review' : '',
+                formSubType: '',
+                staffName,
+                staffProfileId: row.staffProfileId,
+                userId: row.userId,
+                dateOfReview: '',
+                status: 'NOT_SCHEDULED' as const,
+                notes: null,
+                neverReviewed,
+                lastReviewDate: row.lastReviewDate ? String(row.lastReviewDate).slice(0, 10) : null,
+            };
+        });
+
         return {
             counts: {
                 reviews: openRows.filter((r) => r.formType === 'review').length,
@@ -1018,8 +1078,10 @@ export class StaffService {
                 supervisions: openRows.filter((r) => r.formType === 'supervision').length,
                 dueToday: records.filter((r) => r.status === 'due_today').length,
                 totalUpcoming: openRows.length,
+                notScheduled: unscheduledRecords.length,
+                neverReviewed: unscheduledRecords.filter((r) => r.neverReviewed).length,
             },
-            records,
+            records: [...records, ...unscheduledRecords],
         };
     }
 
