@@ -1,18 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import PDFDocument from 'pdfkit';
 import { StaffProfile } from '../staff/staff-profile.entity';
-
-function bufferFromDoc(doc: InstanceType<typeof PDFDocument>): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    doc.on('data', (c) => chunks.push(c));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-    doc.end();
-  });
-}
+import {
+  renderReportPdf,
+  lookupGeneratedBy,
+  ReportColumn,
+  ReportPill,
+} from './report-pdf.util';
 
 export type HrReportPreviewResult<T extends Record<string, unknown> = Record<string, unknown>> = {
   count: number;
@@ -25,34 +20,6 @@ export class HrReportsService {
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
-
-  private createListPdf(title: string, headers: string[], rows: string[][]) {
-    const doc = new PDFDocument({ size: 'A4', margin: 40, layout: 'landscape' });
-    doc.fontSize(16).fillColor('#00659D').text(title, { align: 'center' });
-    doc.moveDown(0.5);
-    doc.fontSize(9).fillColor('#666').text(`Generated: ${new Date().toLocaleString('en-GB')}`, { align: 'right' });
-    doc.moveDown(1);
-    doc.fontSize(9).fillColor('#000');
-
-    const colW = (doc.page.width - 80) / headers.length;
-    let y = doc.y;
-    headers.forEach((h, i) => {
-      doc.font('Helvetica-Bold').text(h, 40 + i * colW, y, { width: colW - 4, continued: false });
-    });
-    y += 14;
-    doc.font('Helvetica');
-    for (const row of rows) {
-      if (y > doc.page.height - 60) {
-        doc.addPage();
-        y = 40;
-      }
-      row.forEach((cell, i) => {
-        doc.text(cell || '-', 40 + i * colW, y, { width: colW - 4 });
-      });
-      y += 12;
-    }
-    return bufferFromDoc(doc);
-  }
 
   private toBool(v: unknown): boolean {
     if (typeof v === 'boolean') return v;
@@ -449,172 +416,280 @@ export class HrReportsService {
     };
   }
 
-  async generateDbsRenewalReport(): Promise<Buffer> {
+  /** Landscape list report through the shared template. Rows are supplied unchanged by the callers. */
+  private async renderListReport(
+    requestedBy: string | undefined,
+    title: string,
+    description: string,
+    columns: ReportColumn[],
+    rows: Array<Record<string, unknown>>,
+  ): Promise<Buffer> {
+    const generatedBy = await lookupGeneratedBy(this.dataSource, requestedBy);
+    return renderReportPdf({
+      title,
+      description,
+      generatedBy,
+      recordCount: rows.length,
+      columns,
+      rows,
+      orientation: 'landscape',
+    });
+  }
+
+  async generateDbsRenewalReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryDbsRenewalRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'DBS Renewal Report',
-      ['Name', 'ILCCS', 'Certificate', 'Issue', 'Renewal'],
-      rows.map((r: Record<string, string>) => [
-        this.staffName(r),
-        r.lcacs || r.ilccsNumber || '-',
-        r.dbsNumber || '-',
-        r.issueDate || '-',
-        r.renewalDate || '-',
-      ]),
+      'Staff with DBS renewals due within the warning window.',
+      [
+        { key: 'name', label: 'Name', width: '26%' },
+        { key: 'lcacs', label: 'Staff Number', width: '16%' },
+        { key: 'dbsNumber', label: 'Certificate', width: '22%' },
+        { key: 'issueDate', label: 'Issue', width: '16%', type: 'date' },
+        { key: 'renewalDate', label: 'Renewal', width: '16%', type: 'date' },
+      ],
+      rows.map((r: Record<string, string>) => ({
+        name: this.staffName(r),
+        lcacs: r.lcacs || r.ilccsNumber || '-',
+        dbsNumber: r.dbsNumber || '-',
+        issueDate: r.issueDate || '-',
+        renewalDate: r.renewalDate || '-',
+      })),
     );
   }
 
-  async generateVisaExpiryReport(): Promise<Buffer> {
+  async generateVisaExpiryReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryVisaExpiryRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'Visa Expiry Report',
-      ['Name', 'ILCCS', 'Expiry', 'RTW Status', 'Share Code'],
-      rows.map((r: Record<string, string>) => [
-        this.staffName(r),
-        r.lcacs || '-',
-        r.expiryDate || r.visaExpiryDate || '-',
-        r.rightToWorkStatus || '-',
-        r.shareCode || '-',
-      ]),
+      'Staff with visa or right to work expiry approaching.',
+      [
+        { key: 'name', label: 'Name', width: '26%' },
+        { key: 'lcacs', label: 'Staff Number', width: '16%' },
+        { key: 'expiry', label: 'Expiry', width: '16%', type: 'date' },
+        { key: 'rtw', label: 'RTW Status', width: '20%', type: 'status' },
+        { key: 'shareCode', label: 'Share Code', width: '22%' },
+      ],
+      rows.map((r: Record<string, string>) => ({
+        name: this.staffName(r),
+        lcacs: r.lcacs || '-',
+        expiry: r.expiryDate || r.visaExpiryDate || '-',
+        rtw: r.rightToWorkStatus || '-',
+        shareCode: r.shareCode || '-',
+      })),
     );
   }
 
-  async generateMissingReferenceReport(): Promise<Buffer> {
+  async generateMissingReferenceReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryMissingReferenceRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'Missing Reference Report',
-      ['Name', 'ILCCS', 'Submitted', 'Total Requests'],
-      rows.map((r: Record<string, number | string>) => [
-        this.staffName(r),
-        String(r.lcacs || '-'),
-        String(r.referencesReceived ?? 0),
-        String(r.total ?? 0),
-      ]),
+      'Staff with fewer than two submitted references.',
+      [
+        { key: 'name', label: 'Name', width: '40%' },
+        { key: 'lcacs', label: 'Staff Number', width: '24%' },
+        { key: 'received', label: 'Submitted', width: '18%', align: 'center', type: 'number' },
+        { key: 'total', label: 'Total Requests', width: '18%', align: 'center', type: 'number' },
+      ],
+      rows.map((r: Record<string, number | string>) => ({
+        name: this.staffName(r),
+        lcacs: String(r.lcacs || '-'),
+        received: String(r.referencesReceived ?? 0),
+        total: String(r.total ?? 0),
+      })),
     );
   }
 
-  async generateTrainingComplianceReport(): Promise<Buffer> {
+  async generateTrainingComplianceReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryTrainingComplianceRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'Training Compliance Report',
-      ['Name', 'ILCCS', 'Course', 'Status', 'Due', 'Completed'],
-      rows.map((r: Record<string, string>) => [
-        this.staffName(r),
-        r.lcacs || r.ilccsNumber || '-',
-        r.courseName || '-',
-        r.status || '-',
-        r.dueDate || '-',
-        r.completedAt || '-',
-      ]),
+      'Pending training assignments and due dates.',
+      [
+        { key: 'name', label: 'Name', width: '20%' },
+        { key: 'lcacs', label: 'Staff Number', width: '14%' },
+        { key: 'course', label: 'Course', width: '28%' },
+        { key: 'status', label: 'Status', width: '12%', type: 'status' },
+        { key: 'dueDate', label: 'Due', width: '13%', type: 'date' },
+        { key: 'completedAt', label: 'Completed', width: '13%', type: 'date' },
+      ],
+      rows.map((r: Record<string, string>) => ({
+        name: this.staffName(r),
+        lcacs: r.lcacs || r.ilccsNumber || '-',
+        course: r.courseName || '-',
+        status: r.status || '-',
+        dueDate: r.dueDate || '-',
+        completedAt: r.completedAt || '-',
+      })),
     );
   }
 
-  async generateSupervisionOverdueReport(): Promise<Buffer> {
+  async generateSupervisionOverdueReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.querySupervisionOverdueRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'Supervision Overdue Report',
-      ['Name', 'ILCCS', 'Last Supervision'],
-      rows.map((r: Record<string, string>) => [
-        this.staffName(r),
-        r.lcacs || '-',
-        r.lastSupervisionDate || 'Never',
-      ]),
+      'Staff without a supervision in the last 180 days.',
+      [
+        { key: 'name', label: 'Name', width: '44%' },
+        { key: 'lcacs', label: 'Staff Number', width: '24%' },
+        { key: 'last', label: 'Last Supervision', width: '32%', type: 'date' },
+      ],
+      rows.map((r: Record<string, string>) => ({
+        name: this.staffName(r),
+        lcacs: r.lcacs || '-',
+        last: r.lastSupervisionDate || 'Never',
+      })),
     );
   }
 
-  async generateAppraisalDueReport(): Promise<Buffer> {
+  async generateAppraisalDueReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryAppraisalDueRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'Appraisal Due Report',
-      ['Name', 'ILCCS', 'Last Appraisal'],
-      rows.map((r: Record<string, string>) => [
-        this.staffName(r),
-        r.lcacs || '-',
-        r.lastAppraisalDate || 'Never',
-      ]),
+      'Staff without an appraisal in the last 12 months.',
+      [
+        { key: 'name', label: 'Name', width: '44%' },
+        { key: 'lcacs', label: 'Staff Number', width: '24%' },
+        { key: 'last', label: 'Last Appraisal', width: '32%', type: 'date' },
+      ],
+      rows.map((r: Record<string, string>) => ({
+        name: this.staffName(r),
+        lcacs: r.lcacs || '-',
+        last: r.lastAppraisalDate || 'Never',
+      })),
     );
   }
 
-  async generateReviewOverdueReport(): Promise<Buffer> {
+  async generateReviewOverdueReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryReviewOverdueRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'Review Due Report',
-      ['Name', 'ILCCS', 'Last Review'],
-      rows.map((r: Record<string, string>) => [
-        this.staffName(r),
-        r.lcacs || '-',
-        r.lastReviewDate || 'Never',
-      ]),
+      'Staff without a review in the last 60 days.',
+      [
+        { key: 'name', label: 'Name', width: '44%' },
+        { key: 'lcacs', label: 'Staff Number', width: '24%' },
+        { key: 'last', label: 'Last Review', width: '32%', type: 'date' },
+      ],
+      rows.map((r: Record<string, string>) => ({
+        name: this.staffName(r),
+        lcacs: r.lcacs || '-',
+        last: r.lastReviewDate || 'Never',
+      })),
     );
   }
 
-  async generateStaffTurnoverReport(): Promise<Buffer> {
+  async generateStaffTurnoverReport(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryStaffTurnoverRows();
-    return this.createListPdf(
+    return this.renderListReport(
+      requestedBy,
       'Staff Turnover Report',
-      ['Name', 'ILCCS', 'Status', 'Joined', 'Last Login'],
-      rows.map((r: Record<string, string>) => [
-        this.staffName(r),
-        r.lcacs || '-',
-        r.employmentStatus || '-',
-        r.createdAt || '-',
-        r.lastLoginAt || '-',
-      ]),
+      'Leavers and employment status changes.',
+      [
+        { key: 'name', label: 'Name', width: '26%' },
+        { key: 'lcacs', label: 'Staff Number', width: '16%' },
+        { key: 'status', label: 'Status', width: '16%', type: 'status' },
+        { key: 'joined', label: 'Joined', width: '21%', type: 'datetime' },
+        { key: 'lastLogin', label: 'Last Login', width: '21%', type: 'datetime' },
+      ],
+      rows.map((r: Record<string, string>) => ({
+        name: this.staffName(r),
+        lcacs: r.lcacs || '-',
+        status: r.employmentStatus || '-',
+        joined: r.createdAt || '-',
+        lastLogin: r.lastLoginAt || '-',
+      })),
     );
   }
 
-  async generateCqcAuditReport(): Promise<Buffer> {
+  async generateCqcAuditReport(requestedBy?: string): Promise<Buffer> {
     const s = (await this.queryCqcAuditSummary()) || {};
+    const generatedBy = await lookupGeneratedBy(this.dataSource, requestedBy);
 
-    const doc = new PDFDocument({ size: 'A4', margin: 50 });
-    doc.fontSize(18).fillColor('#00659D').text('CQC Audit Summary Report', { align: 'center' });
-    doc.moveDown(1);
-    const lines: [string, string][] = [
-      ['Total Staff (STAFF role)', String(s.total_staff ?? 0)],
-      ['DBS records valid / on file', String(s.dbs_ok ?? 0)],
-      ['Visa / RTW not expired', String(s.visa_ok ?? 0)],
-      ['Training completed records', String(s.training_completed ?? 0)],
-      ['Training pending records', String(s.training_pending ?? 0)],
-      ['References submitted', String(s.refs_submitted ?? 0)],
-      ['Policy reading sessions completed', String(s.policies_read ?? 0)],
+    const lines: Array<{ label: string; value: string; tone: 'green' | 'amber' | 'grey' }> = [
+      { label: 'Total Staff (STAFF role)', value: String(s.total_staff ?? 0), tone: 'grey' },
+      { label: 'DBS records valid / on file', value: String(s.dbs_ok ?? 0), tone: 'green' },
+      { label: 'Visa / RTW not expired', value: String(s.visa_ok ?? 0), tone: 'green' },
+      { label: 'Training completed records', value: String(s.training_completed ?? 0), tone: 'green' },
+      { label: 'Training pending records', value: String(s.training_pending ?? 0), tone: 'amber' },
+      { label: 'References submitted', value: String(s.refs_submitted ?? 0), tone: 'grey' },
+      { label: 'Policy reading sessions completed', value: String(s.policies_read ?? 0), tone: 'green' },
     ];
-    doc.fontSize(12);
-    for (const [label, value] of lines) {
-      doc.font('Helvetica-Bold').text(`${label}: `, { continued: true });
-      doc.font('Helvetica').text(value);
-      doc.moveDown(0.5);
-    }
-    doc.moveDown(1);
-    doc.fontSize(10).fillColor('#666').text(
-      'This summary supports CQC evidence gathering. Run individual compliance reports for staff-level detail.',
-    );
-    return bufferFromDoc(doc);
+
+    return renderReportPdf({
+      title: 'CQC Audit Summary Report',
+      description: 'Organisation-wide compliance summary for audits.',
+      generatedBy,
+      summary: lines.map((l) => ({ label: l.label, value: l.value, tone: l.tone })),
+      tableTitle: 'Summary figures',
+      columns: [
+        { key: 'label', label: 'Measure', width: '75%' },
+        { key: 'value', label: 'Count', width: '25%', align: 'right', type: 'number' },
+      ],
+      rows: lines.map((l) => ({ label: l.label, value: l.value })),
+      orientation: 'portrait',
+      notes: [
+        'This summary supports CQC evidence gathering. Run individual compliance reports for staff-level detail.',
+      ],
+    });
   }
 
-  async generateComplianceReportOrg(): Promise<Buffer> {
+  async generateComplianceReportOrg(requestedBy?: string): Promise<Buffer> {
     const rows = await this.queryCqcAuditStaffRows();
 
     const total = rows.length;
     const nonCompliant = rows.filter((r: Record<string, unknown>) => this.failedChecks(r).length > 0);
     const compliant = total - nonCompliant.length;
+    const percent = total > 0 ? Math.round((compliant / total) * 100) : 0;
+    const LIST_CAP = 200;
+    const shown = nonCompliant.slice(0, LIST_CAP);
 
-    return this.createListPdf(
-      'Whole Organisation Compliance Report',
-      ['Metric', 'Value'],
-      [
-        ['Total staff', String(total)],
-        ['Compliant staff', String(compliant)],
-        ['Non-compliant staff', String(nonCompliant.length)],
-      ].concat(
-        nonCompliant.slice(0, 200).map((r: Record<string, unknown>) => [
-          this.staffName(r as { firstName?: string; lastName?: string }),
-          `${r.lcacs || '-'} | Failed: ${this.failedChecks(r).join(', ') || 'None'}`,
-        ]),
-      ),
+    const notes: string[] = [];
+    if (nonCompliant.length > LIST_CAP) {
+      notes.push(`Showing ${LIST_CAP} of ${nonCompliant.length} non-compliant staff.`);
+    }
+    notes.push(
+      'Only non-compliant staff are listed. Checks: DBS, Visa/RTW, Training, References and Policies.',
     );
+
+    const generatedBy = await lookupGeneratedBy(this.dataSource, requestedBy);
+    return renderReportPdf({
+      title: 'Whole Organisation Compliance Report',
+      description: 'Compliance status across all staff.',
+      generatedBy,
+      recordCount: shown.length,
+      summary: [
+        { label: 'Total staff', value: total, tone: 'grey' },
+        { label: 'Compliant', value: compliant, tone: 'green' },
+        { label: 'Non-compliant', value: nonCompliant.length, tone: 'red' },
+        { label: '% compliant', value: `${percent}%`, tone: 'grey' },
+      ],
+      tableTitle: 'Non-compliant staff',
+      columns: [
+        { key: 'name', label: 'Staff Name', width: '28%' },
+        { key: 'lcacs', label: 'Staff Number', width: '19%' },
+        { key: 'status', label: 'Status', width: '18%', type: 'status' },
+        { key: 'failed', label: 'Failed checks', width: '35%', type: 'chips' },
+      ],
+      rows: shown.map((r: Record<string, unknown>) => ({
+        name: this.staffName(r as { firstName?: string; lastName?: string }),
+        lcacs: String(r.lcacs || '-'),
+        status: 'Non-compliant',
+        failed: this.failedChecks(r),
+      })),
+      emptyMessage: 'No non-compliant staff found.',
+      orientation: 'portrait',
+      notes,
+    });
   }
 
-  async generateComplianceReportForUser(userId: string): Promise<Buffer> {
+  async generateComplianceReportForUser(userId: string, requestedBy?: string): Promise<Buffer> {
     const [row] = await this.dataSource.query(
       `
       WITH staff_base AS (
@@ -664,30 +739,61 @@ export class HrReportsService {
       [userId],
     );
 
+    const generatedBy = await lookupGeneratedBy(this.dataSource, requestedBy);
+
     if (!row) {
-      return this.createListPdf(
-        'Staff Compliance Report',
-        ['Field', 'Value'],
-        [['Error', 'Staff member not found']],
-      );
+      return renderReportPdf({
+        title: 'Staff Compliance Report',
+        description: 'Compliance status for a single staff member.',
+        generatedBy,
+        columns: [
+          { key: 'area', label: 'Area', width: '50%' },
+          { key: 'status', label: 'Status', width: '50%', type: 'status' },
+        ],
+        rows: [],
+        emptyMessage: 'Staff member not found.',
+        orientation: 'portrait',
+      });
     }
 
     const staffName = this.staffName(row);
-    const statusLabel = (ok: boolean) => (ok ? 'Compliant' : 'Non-compliant');
-    return this.createListPdf(
-      `Compliance Report - ${staffName}`,
-      ['Area', 'Status'],
-      [
-        ['Staff Name', staffName],
-        ['LCACS', String(row.lcacs || '-')],
-        ['Employment Status', String(row.employmentStatus || '-')],
-        ['DBS', statusLabel(this.toBool(row.dbs_ok))],
-        ['Visa / RTW', statusLabel(this.toBool(row.visa_ok))],
-        ['Training', statusLabel(this.toBool(row.training_ok))],
-        ['References', statusLabel(this.toBool(row.references_ok))],
-        ['Policies', statusLabel(this.toBool(row.policies_ok))],
+    const checks: Array<[string, boolean]> = [
+      ['DBS', this.toBool(row.dbs_ok)],
+      ['Visa / RTW', this.toBool(row.visa_ok)],
+      ['Training', this.toBool(row.training_ok)],
+      ['References', this.toBool(row.references_ok)],
+      ['Policies', this.toBool(row.policies_ok)],
+    ];
+    const passed = checks.filter(([, ok]) => ok).length;
+
+    return renderReportPdf({
+      title: 'Staff Compliance Report',
+      subtitle: staffName,
+      description: 'Compliance status for a single staff member.',
+      generatedBy,
+      summary: [
+        { label: 'Checks compliant', value: `${passed} of ${checks.length}`, tone: 'green' },
+        { label: 'Checks non-compliant', value: checks.length - passed, tone: checks.length - passed > 0 ? 'red' : 'grey' },
       ],
-    );
+      details: [
+        { label: 'Staff Name', value: staffName },
+        { label: 'Staff Number', value: String(row.lcacs || '-') },
+        { label: 'Role', value: 'Staff' },
+        { label: 'Employment Status', value: String(row.employmentStatus || '-').replace(/_/g, ' ') },
+      ],
+      detailsTitle: 'Staff details',
+      tableTitle: 'Compliance checks',
+      columns: [
+        { key: 'area', label: 'Area', width: '50%' },
+        { key: 'status', label: 'Status', width: '50%' },
+      ],
+      rows: checks.map(([area, ok]) => ({
+        area,
+        status: { pill: this.complianceLabel(ok), tone: ok ? 'green' : 'red' } as ReportPill,
+      })),
+      orientation: 'portrait',
+      signatureBlock: true,
+    });
   }
 
   async getRtwAnalytics() {

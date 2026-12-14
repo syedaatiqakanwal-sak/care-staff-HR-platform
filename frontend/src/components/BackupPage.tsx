@@ -40,14 +40,14 @@ import {
 
 function formatBytes(size: string | number | null | undefined): string {
   const n = typeof size === 'string' ? parseInt(size, 10) : Number(size || 0);
-  if (!Number.isFinite(n) || n <= 0) return '—';
+  if (!Number.isFinite(n) || n <= 0) return '';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return '';
   try {
     return new Date(iso).toLocaleString('en-GB', {
       timeZone: 'Europe/London',
@@ -709,7 +709,7 @@ export function BackupPage() {
                             </Table.Td>
                             <Table.Td>
                               <Text size="sm" ff="monospace">
-                                {log.filename || '—'}
+                                {log.filename || ''}
                               </Text>
                               {log.errorMessage && (
                                 <Text size="xs" c="red">
@@ -720,7 +720,7 @@ export function BackupPage() {
                             <Table.Td>{formatBytes(log.sizeBytes)}</Table.Td>
                             <Table.Td>
                               <Text size="xs" ff="monospace">
-                                {log.triggeredBy || '—'}
+                                {log.triggeredBy || ''}
                               </Text>
                             </Table.Td>
                             <Table.Td>

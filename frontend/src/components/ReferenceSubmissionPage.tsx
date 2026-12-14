@@ -307,7 +307,7 @@ export const ReferenceSubmissionPage = () => {
         'Motivation, Commitment and Attitude to Work',
         'Learning and Development Interests',
         'Team Working Ability',
-        'Lone Working — Ability to Work on Own Initiative',
+        'Lone Working Ability to Work on Own Initiative',
     ];
     const professionalCriteriaB = [
         'Understanding and Compliance with Quality and Safety',
@@ -334,7 +334,7 @@ export const ReferenceSubmissionPage = () => {
                         LETS CARE ALL
                     </Title>
                     <Text size="lg" c="rgba(255,255,255,0.9)">
-                        {isPersonal ? 'CHARACTER REFERENCE REQUEST FORM' : 'REFERENCE REQUEST FORM'}
+                        {isPersonal ? 'CHARACTER REFERENCE REQUEST FORM' : 'PROFESSIONAL REFERENCE REQUEST FORM'}
                     </Text>
                 </Box>
 
@@ -480,10 +480,10 @@ export const ReferenceSubmissionPage = () => {
                     <Paper className="ref-ratings" p="md" withBorder>
                         <Title order={4} mb="md">
                             {isPersonal
-                                ? "Please advise on the following aspects of the Candidate's character (where applicable) by selecting the option that best reflects their performance, and add any comments you feel are appropriate."
+                                ? "Please rate the following aspects of the candidate's employment (where applicable) by selecting the option that best reflects their performance."
                                 : "Please rate the following aspects of the candidate's employment (where applicable) by selecting the option that best reflects their performance. Please add any comments you feel are appropriate."}
                         </Title>
-                        <Text size="sm" mb="sm">Criteria: Select the circle that best matches the candidate's performance.</Text>
+                        <Text size="sm" mb="sm">Select the circle that best matches the candidate's performance.</Text>
                         <CriteriaRatings
                             criteria={isPersonal ? criteriaList : professionalCriteriaA}
                             ratings={formData.criteriaRatings}
@@ -495,7 +495,7 @@ export const ReferenceSubmissionPage = () => {
                         />
                         {!isPersonal && (
                             <>
-                                <Text size="sm" mt="md" mb="sm">Criteria: Select the circle that best matches the candidate's performance.</Text>
+                                <Text size="sm" mt="md" mb="sm">Select the circle that best matches the candidate's performance.</Text>
                                 <CriteriaRatings
                                     criteria={professionalCriteriaB}
                                     ratings={formData.criteriaRatings}
@@ -511,6 +511,7 @@ export const ReferenceSubmissionPage = () => {
                             <Textarea
                                 mt="md"
                                 label="Comments"
+                                description="Please add any comments you feel are appropriate."
                                 value={formData.additionalComments}
                                 onChange={(e) => setFormData({ ...formData, additionalComments: e.target.value })}
                                 minRows={3}
@@ -540,7 +541,7 @@ export const ReferenceSubmissionPage = () => {
 
                                 <Box>
                                     <Text fw={600} mb="xs">
-                                        Did you find the Candidate to be reliable/trustworthy in carrying out their
+                                        Did you find the candidate to be reliable/trustworthy in carrying out their
                                         duties?
                                     </Text>
                                     <Group gap="sm" wrap="wrap">
@@ -575,7 +576,7 @@ export const ReferenceSubmissionPage = () => {
 
                                 <Box>
                                     <Text fw={600} mb="xs">
-                                        Do you think the Candidate is a suitable person to undertake this post?
+                                        Do you think the candidate is a suitable person to undertake this post?
                                     </Text>
                                     <Group gap="sm" wrap="wrap">
                                         <Radio

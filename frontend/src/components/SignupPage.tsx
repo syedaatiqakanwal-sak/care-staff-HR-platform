@@ -139,8 +139,8 @@ export const SignupPage = () => {
                             </Group>
 
                             <TextInput
-                                label="ILCCS Number"
-                                placeholder="ILCCS-12345"
+                                label="Staff Number"
+                                placeholder="e.g. LCACS000123"
                                 required
                                 leftSection={<ShieldCheck size={16} />}
                                 value={formData.ilccs}

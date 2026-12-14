@@ -80,7 +80,7 @@ export function buildReviewFormDocumentHtml(form: any): string {
             ];
         return `<!DOCTYPE html><html><head><title>Self Review</title><style>
 @page { size: A4; margin: 0; }
-body{font-family:Arial,sans-serif;padding:24px}h1{color:#139639}h3{color:#267FBA;font-size:14px}.box{border:1px solid #ccc;border-radius:8px;padding:10px;white-space:pre-wrap;min-height:40px}</style></head><body><h1>ANNUAL PERFORMANCE &amp; DEVELOPMENT – SELF REVIEW</h1><p><strong>Staff Name:</strong> ${data.staffName || ''}</p><p><strong>Appraiser:</strong> ${data.appraiser || ''}</p><p><strong>Job Title:</strong> ${data.jobTitle || ''}</p><p><strong>Date:</strong> ${data.date || ''}</p><h2>Performance</h2>${perf.map(([q, a]) => block(q, a)).join('')}<h2>Personal/Professional Development</h2>${dev.map(([q, a]) => block(q, a)).join('')}<h2>Behaviour</h2>${behaviour.map(([q, a]) => block(q, a)).join('')}<p><strong>Signed:</strong></p>${renderStoredSignature(data.signature || form.careStaffSignature)}<p><strong>Signed date:</strong> ${data.signatureDate || ''}</p></body></html>`;
+body{font-family:Arial,sans-serif;padding:24px}h1{color:#139639}h3{color:#267FBA;font-size:14px}.box{border:1px solid #ccc;border-radius:8px;padding:10px;white-space:pre-wrap;min-height:40px}</style></head><body><h1>ANNUAL PERFORMANCE &amp; DEVELOPMENT SELF REVIEW</h1><p><strong>Staff Name:</strong> ${data.staffName || ''}</p><p><strong>Appraiser:</strong> ${data.appraiser || ''}</p><p><strong>Job Title:</strong> ${data.jobTitle || ''}</p><p><strong>Date:</strong> ${data.date || ''}</p><h2>Performance</h2>${perf.map(([q, a]) => block(q, a)).join('')}<h2>Personal/Professional Development</h2>${dev.map(([q, a]) => block(q, a)).join('')}<h2>Behaviour</h2>${behaviour.map(([q, a]) => block(q, a)).join('')}<p><strong>Signed:</strong></p>${renderStoredSignature(data.signature || form.careStaffSignature)}<p><strong>Signed date:</strong> ${data.signatureDate || ''}</p></body></html>`;
     }
     if (form.formType === 'appraisal' && (form.formSubType === 'Appraisal Form 3' || form.formSubType === 'Appraisal Form 4')) {
         let data: any = {};
@@ -648,7 +648,7 @@ body{font-family:Arial,sans-serif;padding:24px}h1{color:#139639}table{width:100%
         const thirdMonthStored = printLayout ? unpackThirdMonthDocumentation(form.documentationComments) : null;
         const printDocumentation = thirdMonthStored ? thirdMonthStored.documentation : (form.documentationComments || '');
         const printDocLabel = printLayout ? printLayout.docLabel : 'Check that all documentation is complete and add comments here:';
-        const printGradeInstruction = printLayout ? printLayout.instruction : 'For the following areas please grade each section from 1–4 (1 poor, 2 below average, 3 good and 4 excellent)';
+        const printGradeInstruction = printLayout ? printLayout.instruction : 'For the following areas please grade each section from 1-4 (1 poor, 2 below average, 3 good and 4 excellent)';
         const printReasonLabel = printLayout ? printLayout.reasonLabel : 'Comments from the reviewer:';
         const printReasonsLabel = printLayout ? printLayout.reasonsLabel : 'State reasons, and period of review:';
         const printRecommendLabel = printLayout?.recommendLabel || DEFAULT_RECOMMEND_LABEL;

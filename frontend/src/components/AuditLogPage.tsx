@@ -117,7 +117,7 @@ export function AuditLogPage() {
           Audit log
         </Title>
         <Text c="dimmed" size="sm" mb="xl">
-          Who changed what — restricted to Admin and Manager. HR notes, payroll, documents,
+          Who changed what, restricted to Admin and Manager. HR notes, payroll, documents,
           users, and leave approvals are logged here.
         </Text>
 
@@ -221,13 +221,13 @@ export function AuditLogPage() {
                           </Text>
                         )}
                       </Table.Td>
-                      <Table.Td>{row.userRole || '—'}</Table.Td>
+                      <Table.Td>{row.userRole || ''}</Table.Td>
                       <Table.Td maw={360}>
                         <Text size="xs" lineClamp={2}>
-                          {row.summary || '—'}
+                          {row.summary || ''}
                         </Text>
                       </Table.Td>
-                      <Table.Td>{row.ipAddress || '—'}</Table.Td>
+                      <Table.Td>{row.ipAddress || ''}</Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>

@@ -185,6 +185,18 @@ export function RecruitmentTab({ profile, onEmploymentStatusChange }: Recruitmen
         maxContentLength: maxBytes,
       });
       setItemDocuments((prev) => ({ ...prev, [itemKey]: file.name }));
+      const checklistItem = CHECKLIST.find((item) => item.key === itemKey);
+      if (checklistItem) {
+        setRecord((prev) => {
+          const next = { ...prev, [checklistItem.key]: true as never };
+          const existingDate = prev[checklistItem.dateKey] as string | null;
+          if (!existingDate && checklistItem.dateKey !== 'shadowStartDate') {
+            (next as RecruitmentRecordDto)[checklistItem.dateKey] =
+              new Date().toISOString().slice(0, 10) as never;
+          }
+          return next;
+        });
+      }
       notifications.show({
         title: 'Success',
         message: 'Document uploaded successfully',
@@ -235,7 +247,7 @@ export function RecruitmentTab({ profile, onEmploymentStatusChange }: Recruitmen
           </Text>
         )}
         {CHECKLIST.map((item) => {
-          const checked = Boolean(record[item.key]);
+          const checked = Boolean(record[item.key]) || Boolean(itemDocuments[item.key]);
           const dateVal = record[item.dateKey] as string | null;
           const isShadow = item.key === 'shadowStarted';
 
@@ -261,6 +273,7 @@ export function RecruitmentTab({ profile, onEmploymentStatusChange }: Recruitmen
                     }
                     if (!on && item.dateKey) {
                       patchField(item.dateKey, null);
+                      setItemDocuments((prev) => ({ ...prev, [item.key]: null }));
                     }
                   }}
                 />

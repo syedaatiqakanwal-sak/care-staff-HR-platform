@@ -179,7 +179,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
     };
 
     const formatReceivedDate = (dateStr: string | null | undefined) => {
-        if (!dateStr) return '—';
+        if (!dateStr) return '';
         return new Date(dateStr).toLocaleDateString('en-GB', {
             day: '2-digit',
             month: 'short',
@@ -1140,7 +1140,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                 title={
                     <Title order={3} style={{ color: '#1A1D21' }}>
                         {selectedReceivedRef?.referenceType === 'personal'
-                            ? 'Character Reference Request Form'
+                            ? 'Reference Request Form'
                             : 'Reference Form'}
                     </Title>
                 }

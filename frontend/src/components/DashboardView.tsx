@@ -97,7 +97,6 @@ const QUICK_ACTIONS = [
     { key: 'schedule-supervision', label: 'Schedule Supervision', icon: Users },
     { key: 'schedule-appraisal', label: 'Schedule Appraisal', icon: Calendar },
     { key: 'send-reference', label: 'Send Reference Request', icon: Mail },
-    { key: 'create-appraisal', label: 'Create Appraisal', icon: ClipboardList },
     { key: 'compliance-report', label: 'Generate Compliance Report', icon: FileBarChart },
 ];
 
@@ -195,14 +194,10 @@ export const DashboardView = () => {
             return;
         }
 
-        if (actionKey === 'schedule-review' || actionKey === 'schedule-supervision' || actionKey === 'schedule-appraisal' || actionKey === 'create-appraisal') {
+        if (actionKey === 'schedule-review' || actionKey === 'schedule-supervision' || actionKey === 'schedule-appraisal') {
             await loadStaffOptions();
             const nextType = actionKey.includes('supervision') ? 'supervision' : actionKey.includes('appraisal') ? 'appraisal' : 'review';
-            setScheduleModalTitle(
-                actionKey === 'create-appraisal'
-                    ? 'Create Appraisal'
-                    : `Schedule ${nextType.charAt(0).toUpperCase()}${nextType.slice(1)}`,
-            );
+            setScheduleModalTitle(`Schedule ${nextType.charAt(0).toUpperCase()}${nextType.slice(1)}`);
             setScheduleType(nextType);
             setScheduleModalOpen(true);
             return;
@@ -454,7 +449,7 @@ export const DashboardView = () => {
                                         c="white"
                                         style={{ lineHeight: 1, fontSize: '1.8rem' }}
                                     >
-                                        {loading ? '—' : value}
+                                        {loading ? '' : value}
                                     </Title>
                                 </Paper>
                             </UnstyledButton>

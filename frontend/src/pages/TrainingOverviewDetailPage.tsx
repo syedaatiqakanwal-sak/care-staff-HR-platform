@@ -610,7 +610,7 @@ export function TrainingOverviewDetailPage() {
                                                                     Completed
                                                                 </Badge>
                                                             ) : (
-                                                                <Tooltip label="Course is not completed in live records. Estimated date is +15–20 days from enrolment.">
+                                                                <Tooltip label="Course is not completed in live records. Estimated date is +15-20 days from enrolment.">
                                                                     <Badge
                                                                         variant="light"
                                                                         color="orange"
@@ -691,7 +691,7 @@ export function TrainingOverviewDetailPage() {
                                                                     fw={800}
                                                                     c={card.completed ? '#059669' : '#0284c7'}
                                                                 >
-                                                                    {card.displayDate || '—'}
+                                                                    {card.displayDate || ''}
                                                                 </Text>
                                                             </Group>
                                                             {card.isEstimatedDate && (

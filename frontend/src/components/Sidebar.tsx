@@ -41,11 +41,13 @@ import {
     isStrictAdmin,
     roleLabel,
 } from '../utils/roles';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useSidebar } from '../contexts/SidebarContext';
 
 const SIDEBAR_AUTO_CLOSE_MS = 30_000;
+/** Persist nav scroll across route remounts (each page wraps its own AppLayout). */
+const NAV_SCROLL_KEY = 'lca-sidebar-nav-scroll-top';
 
 const ICON_SIZE = 20;
 const BRAND_GREEN = '#139639';
@@ -106,12 +108,19 @@ const NAV_SECTIONS: NavSection[] = [
 ];
 
 const sidebarStyles = `
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+  .sidebar-nav-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #c5cdd6 transparent;
   }
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
+  .sidebar-nav-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+  .sidebar-nav-scroll::-webkit-scrollbar-thumb {
+    background-color: #c5cdd6;
+    border-radius: 6px;
+  }
+  .sidebar-nav-scroll::-webkit-scrollbar-track {
+    background: transparent;
   }
 
   .sidebar-nav-item {
@@ -229,8 +238,23 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
     const [unreadPolicyCount, setUnreadPolicyCount] = useState(0);
     const autoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const navScrollRef = useRef<HTMLDivElement | null>(null);
     const collapsedRef = useRef(collapsed);
     collapsedRef.current = collapsed;
+
+    const restoreNavScroll = () => {
+        const el = navScrollRef.current;
+        if (!el) return;
+        const raw = sessionStorage.getItem(NAV_SCROLL_KEY);
+        if (raw == null) return;
+        const top = Number(raw);
+        if (!Number.isFinite(top)) return;
+        el.scrollTop = top;
+    };
+
+    useLayoutEffect(() => {
+        restoreNavScroll();
+    }, [location.pathname, location.search, collapsed]);
 
     const clearSidebarTimers = () => {
         if (autoCloseTimer.current) {
@@ -329,7 +353,15 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
                 <UnstyledButton
                     className="sidebar-nav-item"
                     data-active={isActive}
-                    onClick={() => handleNavigate(item.link)}
+                    onClick={(e) => {
+                        // Keep sidebar scroll where it is (SYSTEM items are near the bottom).
+                        e.currentTarget.focus({ preventScroll: true });
+                        const el = navScrollRef.current;
+                        if (el) {
+                            sessionStorage.setItem(NAV_SCROLL_KEY, String(el.scrollTop));
+                        }
+                        handleNavigate(item.link);
+                    }}
                     style={{
                         padding: collapsed ? '11px 8px' : '11px 14px',
                         color: isActive ? '#ffffff' : INACTIVE_TEXT,
@@ -469,36 +501,42 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
                     </Group>
                 )}
 
-                <Stack
-                    gap={collapsed ? 10 : 18}
+                <Box
+                    ref={navScrollRef}
+                    className="sidebar-nav-scroll"
                     style={{
                         flex: 1,
                         minHeight: 0,
                         overflowY: 'auto',
-                        scrollbarWidth: 'none',
-                        msOverflowStyle: 'none',
                     }}
-                    className="no-scrollbar"
+                    onScroll={(e) => {
+                        sessionStorage.setItem(
+                            NAV_SCROLL_KEY,
+                            String(e.currentTarget.scrollTop),
+                        );
+                    }}
                 >
-                    {visibleSections.map((section) => (
-                        <Box key={section.title}>
-                            {!collapsed && (
-                                <Text
-                                    size="xs"
-                                    fw={700}
-                                    c={SECTION_LABEL_COLOR}
-                                    tt="uppercase"
-                                    mb={8}
-                                    pl={4}
-                                    style={{ letterSpacing: '0.1em' }}
-                                >
-                                    {section.title}
-                                </Text>
-                            )}
-                            <Stack gap={6}>{section.items.map(renderNavItem)}</Stack>
-                        </Box>
-                    ))}
-                </Stack>
+                    <Stack gap={collapsed ? 10 : 18}>
+                        {visibleSections.map((section) => (
+                            <Box key={section.title}>
+                                {!collapsed && (
+                                    <Text
+                                        size="xs"
+                                        fw={700}
+                                        c={SECTION_LABEL_COLOR}
+                                        tt="uppercase"
+                                        mb={8}
+                                        pl={4}
+                                        style={{ letterSpacing: '0.1em' }}
+                                    >
+                                        {section.title}
+                                    </Text>
+                                )}
+                                <Stack gap={6}>{section.items.map(renderNavItem)}</Stack>
+                            </Box>
+                        ))}
+                    </Stack>
+                </Box>
 
                 <Divider color="#E5E7EB" mt="sm" mb="sm" style={{ flexShrink: 0 }} />
 

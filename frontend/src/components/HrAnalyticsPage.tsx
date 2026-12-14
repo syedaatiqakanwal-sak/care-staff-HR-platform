@@ -556,7 +556,7 @@ export function HrAnalyticsPage() {
                 </Group>
                 <Group align="flex-end" gap={6} wrap="nowrap">
                   <Title order={3} size={26} fw={900} c="dark.8" lh={1}>
-                    {loading ? '—' : String(card.value)}
+                    {loading ? '' : String(card.value)}
                   </Title>
                   {card.trend !== 'neutral' && !loading && (
                     <TrendIcon
@@ -587,7 +587,7 @@ export function HrAnalyticsPage() {
               </Text>
               <Group align="flex-end" gap="sm">
                 <Title order={1} size={42} fw={900} c={`${overallColor}.7`}>
-                  {loading ? '—' : `${overallPct}%`}
+                  {loading ? '' : `${overallPct}%`}
                 </Title>
                 <Text size="sm" c="dimmed" mb={8}>
                   {loading ? 'Loading…' : complianceSummary}
@@ -644,7 +644,7 @@ export function HrAnalyticsPage() {
                 New Starters Over Time
               </Text>
               <Text size="xs" c="dimmed" mb="sm">
-                {PERIOD_LABELS[period]} — by start date
+                {PERIOD_LABELS[period]} by start date
               </Text>
               {(analytics?.newStartersOverTime?.length ?? 0) > 0 ? (
                 <StartersAreaChart series={analytics?.newStartersOverTime ?? []} />
@@ -695,7 +695,7 @@ export function HrAnalyticsPage() {
                 <Inbox size={28} />
               </ThemeIcon>
               <Text fw={600} size="lg">
-                0 rows — no staff found
+                0 rows: no staff found
               </Text>
               <Text size="sm" c="dimmed" ta="center" maw={400}>
                 No staff with a start date in {PERIOD_LABELS[period].toLowerCase()}. Try a wider time

@@ -86,7 +86,7 @@ const getSectionHeader = (rec: InHouseRecord, viewingAll: boolean): string => {
         const fg = resolveFilterGroup(rec);
         const periodLabel = fg ? FILTER_LABELS[fg] : null;
         if (viewingAll && periodLabel) {
-            return `${periodLabel} — ${rec.categoryHeader}`;
+            return `${periodLabel} ${rec.categoryHeader}`;
         }
         return rec.categoryHeader;
     }
@@ -250,7 +250,6 @@ function summarizeField(values: (string | null | undefined)[]): FieldSummary {
 
 function fieldNote(summary: FieldSummary, displayValues?: string[]): string | null {
     if (summary.kind === 'mixed') return `Mixed: ${(displayValues || summary.distinct).join(', ')}`;
-    if (summary.kind === 'agreed' && summary.filled < 8) return `filled on ${summary.filled} of 8`;
     return null;
 }
 
@@ -363,15 +362,15 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
             );
             setRecords(normalizeRecords(res.data?.records || []));
             notifications.show({
-                title: 'Training plan initialized',
+                title: 'Training plan initialised',
                 message: 'All standard in-house training items have been added.',
                 color: 'green',
             });
         } catch (error) {
-            console.error('Failed to initialize in-house training plan', error);
+            console.error('Failed to initialise in-house training plan', error);
             notifications.show({
                 title: 'Error',
-                message: 'Could not initialize the training plan.',
+                message: 'Could not initialise the training plan.',
                 color: 'red',
             });
         } finally {
@@ -833,7 +832,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                             onChange={(event) => setCertificateDraft(key, 'enrollmentDate', event.currentTarget.value)}
                         />
                     ) : (
-                        <Text size="xs">{enrollment.summary.kind === 'mixed' ? 'Mixed' : (enrollment.shown || '—')}</Text>
+                        <Text size="xs">{enrollment.summary.kind === 'mixed' ? 'Mixed' : (enrollment.shown || '')}</Text>
                     )}
                     {enrollmentNote && <Text size="xs" c="dimmed" mt={4}>{enrollmentNote}</Text>}
                 </Table.Td>
@@ -846,7 +845,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                             onChange={(event) => setCertificateDraft(key, 'completionDate', event.currentTarget.value)}
                         />
                     ) : (
-                        <Text size="xs">{completion.summary.kind === 'mixed' ? 'Mixed' : (completion.shown || '—')}</Text>
+                        <Text size="xs">{completion.summary.kind === 'mixed' ? 'Mixed' : (completion.shown || '')}</Text>
                     )}
                     {completionNote && <Text size="xs" c="dimmed" mt={4}>{completionNote}</Text>}
                 </Table.Td>
@@ -872,54 +871,58 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                     {statusNote && <Text size="xs" c="dimmed" mt={4}>{statusNote}</Text>}
                 </Table.Td>
                 <Table.Td>
-                    <Group gap="xs" wrap="wrap">
-                        {documentHolders.map((holder) => (
-                            <Tooltip key={holder.id} label={holder.documentName || 'View document'}>
-                                <Button
-                                    size="xs"
-                                    variant="light"
-                                    color="green"
-                                    leftSection={<Eye size={14} />}
-                                    onClick={() => handleViewDocument(holder)}
-                                >
-                                    {documentHolders.length > 1 ? (holder.documentName || 'View') : 'View'}
-                                </Button>
-                            </Tooltip>
-                        ))}
-                        {documentNote && <Text size="xs" c="dimmed">{documentNote}</Text>}
-                        {canEdit && (
-                            <FileButton
-                                onChange={(file) => handleUploadCertificate(members, file)}
-                                accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
-                            >
-                                {(props) => (
+                    <Stack gap="xs" align="flex-start">
+                        <Group gap="xs" wrap="wrap">
+                            {documentHolders.map((holder) => (
+                                <Tooltip key={holder.id} label={holder.documentName || 'View document'}>
                                     <Button
-                                        {...props}
                                         size="xs"
                                         variant="light"
                                         color="green"
-                                        leftSection={<Upload size={14} />}
-                                        loading={busy}
+                                        leftSection={<Eye size={14} />}
+                                        onClick={() => handleViewDocument(holder)}
                                     >
-                                        {documentHolders.length > 0 ? 'Replace' : 'Upload'}
+                                        {documentHolders.length > 1 ? (holder.documentName || 'View') : 'View'}
+                                    </Button>
+                                </Tooltip>
+                            ))}
+                            {documentNote && <Text size="xs" c="dimmed">{documentNote}</Text>}
+                        </Group>
+                        {canEdit && (
+                            <Stack gap="xs" align="flex-start">
+                                <FileButton
+                                    onChange={(file) => handleUploadCertificate(members, file)}
+                                    accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
+                                >
+                                    {(props) => (
+                                        <Button
+                                            {...props}
+                                            size="xs"
+                                            variant="light"
+                                            color="green"
+                                            leftSection={<Upload size={14} />}
+                                            loading={busy}
+                                        >
+                                            {documentHolders.length > 0 ? 'Replace' : 'Upload'}
+                                        </Button>
+                                    )}
+                                </FileButton>
+                                {documentHolders.length > 0 && (
+                                    <Button
+                                        size="xs"
+                                        variant="light"
+                                        color="red"
+                                        leftSection={<Trash size={14} />}
+                                        loading={busy}
+                                        onClick={() => handleClearCertificateDocument(members)}
+                                    >
+                                        Remove
                                     </Button>
                                 )}
-                            </FileButton>
+                            </Stack>
                         )}
-                        {canEdit && documentHolders.length > 0 && (
-                            <Button
-                                size="xs"
-                                variant="light"
-                                color="red"
-                                leftSection={<Trash size={14} />}
-                                loading={busy}
-                                onClick={() => handleClearCertificateDocument(members)}
-                            >
-                                Remove
-                            </Button>
-                        )}
-                        {documentHolders.length === 0 && !canEdit && <Text size="xs" c="dimmed">—</Text>}
-                    </Group>
+                        {documentHolders.length === 0 && !canEdit && <Text size="xs" c="dimmed"></Text>}
+                    </Stack>
                 </Table.Td>
                 {canEdit && (
                     <Table.Td>
@@ -997,7 +1000,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                             <Text fw={700} size="lg">No training plan yet</Text>
                             <Text size="sm" c="dimmed">
                                 {canEdit
-                                    ? 'Initialize the standard In-House Training Plan for this staff member.'
+                                    ? 'Initialise the standard In-House Training Plan for this staff member.'
                                     : 'This staff member does not have an In-House Training Plan yet.'}
                             </Text>
                         </Box>
@@ -1056,7 +1059,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                             <Table.Thead>
                                 <Table.Tr>
                                     <Table.Th style={{ minWidth: 320 }}>
-                                        In-House Training / Assessments / Competency Title
+                                        In-house Training / Assessments / Competency Title
                                     </Table.Th>
                                     <Table.Th style={{ minWidth: 150 }}>Enrolment Date</Table.Th>
                                     <Table.Th style={{ minWidth: 150 }}>Completion Date</Table.Th>
@@ -1176,7 +1179,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                                                             </FileButton>
                                                         )}
                                                         {!record.documentPath && !canEdit && (
-                                                            <Text size="xs" c="dimmed">—</Text>
+                                                            <Text size="xs" c="dimmed"></Text>
                                                         )}
                                                     </Group>
                                                 </Table.Td>

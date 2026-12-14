@@ -262,9 +262,10 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
         const active = directoryStaff.filter((s) => s.isActive).length;
         const inactive = directoryStaff.filter((s) => !s.isActive).length;
         const archived = archivedRows.length;
-        // All = active + inactive only (archived appear only on the Archived tab)
-        const total = active + inactive;
-        return { total, active, inactive, archived };
+        // All count includes archived; All list still excludes archived (Archived tab only)
+        const directory = active + inactive;
+        const total = directory + archived;
+        return { total, directory, active, inactive, archived };
     }, [directoryStaff, archivedRows]);
 
     const combinedSearch = debouncedSearch || searchQuery.trim().toLowerCase();
@@ -548,8 +549,26 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                             Staff Directory
                             {!loading && (
                                 <Text span c="dimmed" fw={700} size="lg" ml="sm">
-                                    ({listed.length}
-                                    {statusTab !== 'archived' && listed.length !== counts.total ? ` of ${counts.total}` : ''})
+                                    {(() => {
+                                        const showAllTotal =
+                                            statusTab === 'all' && !combinedSearch && !filterUserIds;
+                                        const tabTotal =
+                                            statusTab === 'active'
+                                                ? counts.active
+                                                : statusTab === 'inactive'
+                                                  ? counts.inactive
+                                                  : statusTab === 'archived'
+                                                    ? counts.archived
+                                                    : counts.directory;
+                                        const shown = showAllTotal ? counts.total : listed.length;
+                                        const ofSuffix =
+                                            !showAllTotal &&
+                                            statusTab !== 'archived' &&
+                                            listed.length !== tabTotal
+                                                ? ` of ${tabTotal}`
+                                                : '';
+                                        return `(${shown}${ofSuffix})`;
+                                    })()}
                                 </Text>
                             )}
                         </Title>

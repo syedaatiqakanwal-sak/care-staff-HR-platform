@@ -79,7 +79,7 @@ export const allCourses: Course[] = [
             'Certificate in Understanding & Responding to Challenging Behaviour in Children',
             'Children and Young People\'s Mental Health Training',
             'Certificate in Child Protection - Level 2',
-            'Understanding Individual Needs – Specialist Care for Autistic Children',
+            'Understanding Individual Needs Specialist Care for Autistic Children',
             'Managing Distress and Challenging Behaviour including De-escalation Techniques',
             'Structured Activities and Engagement',
             'Positive Behaviour Support (PBS) Principles',

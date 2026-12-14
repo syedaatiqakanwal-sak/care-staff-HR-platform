@@ -27,9 +27,16 @@ export function ExpiryBadge({
       : null;
 
   return (
-    <Badge color={cfg.color} variant="filled" size="sm">
+    <Badge
+      color={cfg.color}
+      variant="filled"
+      size="lg"
+      radius="xl"
+      px="md"
+      style={{ textTransform: 'uppercase', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}
+    >
       {cfg.label}
-      {detail ? ` · ${detail}` : ''}
+      {detail ? ` - ${detail}` : ''}
     </Badge>
   );
 }
