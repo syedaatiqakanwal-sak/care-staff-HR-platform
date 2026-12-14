@@ -19,6 +19,7 @@ import { notifications } from '@mantine/notifications';
 import { Download, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 import axios from 'axios';
 import { Navigate } from 'react-router-dom';
+import { formatDate } from '../utils/formatDate';
 
 function formatHHMMSS(totalSeconds: number | null | undefined) {
   const s = Math.max(0, totalSeconds || 0);
@@ -233,7 +234,7 @@ export const PolicyReportsPage = () => {
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th>Staff Name</Table.Th>
-                  <Table.Th>ILCCS</Table.Th>
+                  <Table.Th>Staff Number</Table.Th>
                   <Table.Th>Policy Name</Table.Th>
                   <Table.Th>Version</Table.Th>
                   <Table.Th>Date</Table.Th>
@@ -281,7 +282,7 @@ export const PolicyReportsPage = () => {
                         <Table.Td>{firstSession.staff?.ilccsNumber || '-'}</Table.Td>
                         <Table.Td>{policyTitle}</Table.Td>
                         <Table.Td>v{firstSession.policyVersion}</Table.Td>
-                        <Table.Td>{firstSession.date}</Table.Td>
+                        <Table.Td>{formatDate(firstSession.date)}</Table.Td>
                         <Table.Td>{firstSession.day}</Table.Td>
                         <Table.Td>{formatTime(sortedSessions[0]?.startTime || firstSession.startTime)}</Table.Td>
                         <Table.Td>{formatTime(sortedSessions[sortedSessions.length - 1]?.endTime || firstSession.endTime)}</Table.Td>

@@ -97,6 +97,7 @@ import { HrNotesTab } from './profile/HrNotesTab';
 import { LeaveAttendanceTab } from './profile/LeaveAttendanceTab';
 import { PayrollTab } from './profile/PayrollTab';
 import { hasDashboardAccess, isManagementRole, isPayrollRole, canMutate, isStaffPortalRole, getStoredRole } from '../utils/roles';
+import { formatDateTime } from '../utils/formatDate';
 import { InHouseTrainingTab } from './profile/InHouseTrainingTab';
 import { ResetPasswordModal } from './profile/ResetPasswordModal';
 import {
@@ -1399,7 +1400,7 @@ export const StaffProfilePage = () => {
                 color: '#267FBA',
             });
         } catch (error: any) {
-            console.error('Failed to download enrollment report', error);
+            console.error('Failed to download enrolment report', error);
             notifications.show({
                 title: 'Error',
                 message: error.response?.data?.message || error.message || 'Failed to download enrolment report',
@@ -1719,7 +1720,7 @@ export const StaffProfilePage = () => {
             setSubModuleModalOpen(false);
             setPendingEnrollment(null);
         } catch (error) {
-            console.error('Failed to update enrollment with sub-module', error);
+            console.error('Failed to update enrolment with sub-module', error);
             notifications.show({ title: 'Error', message: 'Failed to save enrolment', color: 'red' });
         } finally {
             setEnrollmentLoading(false);
@@ -2824,7 +2825,7 @@ export const StaffProfilePage = () => {
                         <Paper p="xl" radius="24px" shadow="xs" bg="white">
                             <Group justify="space-between" mb="xl" wrap="wrap">
                                 <Box>
-                                    <Title order={4} size={20} fw={800} c="dark.4">Credentials & Documents</Title>
+                                    <Title order={4} size={20} fw={800} c="dark.4">Certificates</Title>
                                     <Text size="sm" c="dimmed">Your verified academic and professional certificates.</Text>
                                 </Box>
                                 {(() => {
@@ -3817,7 +3818,7 @@ export const StaffProfilePage = () => {
                                         Staff: {staffName} | ID: {profile?.lcaNumber || profile?.ilccsNumber || 'N/A'}
                                     </Text>
                                     <Text fz={20} fw={500} c="gray" style={{ transform: 'rotate(-45deg)', mt: 100 }}>
-                                        {new Date().toLocaleString()}
+                                        {formatDateTime(new Date())}
                                     </Text>
                                 </Box>
                             )}
@@ -3883,7 +3884,7 @@ export const StaffProfilePage = () => {
                         leftSection={<Briefcase size={16} />}
                     />
                     <TextInput
-                        label="Company/Organization"
+                        label="Company/Organisation"
                         placeholder="Company name"
                         value={referenceFormData.company}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, company: e.target.value })}
@@ -4049,7 +4050,7 @@ export const StaffProfilePage = () => {
                     />
                     <TextInput
                         label="Relationship"
-                        placeholder="e.g., Friend, Colleague, Neighbor"
+                        placeholder="e.g., Friend, Colleague, Neighbour"
                         value={referenceFormData.relationship}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, relationship: e.target.value })}
                         required
@@ -4523,7 +4524,7 @@ export const StaffProfilePage = () => {
                         <Paper p={0} radius="lg" withBorder style={{ border: '3px solid #267FBA', overflow: 'hidden' }}>
                             <Box style={{ background: 'linear-gradient(135deg, #139639 0%, #267FBA 100%)', padding: '22px 28px' }}>
                                 <Text size="xl" fw={900} c="white" tt="uppercase">Lets Care All</Text>
-                                <Text size="lg" fw={800} c="white" mt={4}>Annual Performance & Development – Self Review</Text>
+                                <Text size="lg" fw={800} c="white" mt={4}>Annual Performance & Development Self Review</Text>
                             </Box>
                             <Box p="xl">
                                 {(() => {
@@ -4559,7 +4560,7 @@ export const StaffProfilePage = () => {
                                     };
                                     return (
                                         <>
-                                <Text size="sm" fw={700} mb="md">SELF REVIEW — please provide examples to the questions where possible</Text>
+                                <Text size="sm" fw={700} mb="md">SELF REVIEW please provide examples to the questions where possible</Text>
                                 <SimpleGrid cols={{ base: 1, sm: 2 }} mb="md">
                                     <TextInput label="Staff Name" required value={selfReviewData.staffName} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, staffName: e.target.value }))} />
                                     <TextInput label="Appraiser" value={selfReviewData.appraiser} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, appraiser: e.target.value }))} />
@@ -4704,10 +4705,10 @@ export const StaffProfilePage = () => {
                                 ) : (
                                     <>
                                 <Select label="Recommended rating" mb="md" data={[
-                                    { value: 'LEVEL 1', label: 'LEVEL 1 — Exceeded Expectations' },
-                                    { value: 'LEVEL 2', label: 'LEVEL 2 — Consistently Achieved Objectives' },
-                                    { value: 'LEVEL 3', label: 'LEVEL 3 — Met Expectations' },
-                                    { value: 'LEVEL 4', label: 'LEVEL 4 — Not Acceptable' },
+                                    { value: 'LEVEL 1', label: 'LEVEL 1 Exceeded Expectations' },
+                                    { value: 'LEVEL 2', label: 'LEVEL 2 Consistently Achieved Objectives' },
+                                    { value: 'LEVEL 3', label: 'LEVEL 3 Met Expectations' },
+                                    { value: 'LEVEL 4', label: 'LEVEL 4 Not Acceptable' },
                                 ]} value={form3Data.rating} onChange={v => setForm3Data(p => ({ ...p, rating: v || '' }))} />
                                 <Stack gap={6}>
                                     <Text size="sm"><b>Level 1 = Exceeded Expectations.</b> Achievements consistently exceeded expectations and objectives or requirements.</Text>
@@ -5073,19 +5074,19 @@ export const StaffProfilePage = () => {
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, appraiserDate: e.target.value }))} />
                                 </SimpleGrid>
 
-                                <Textarea label="Current Business Needs — set out the current priorities as identified in the business plan and highlight those that the Appraisee can make a contribution towards achieving." minRows={3} mb="md"
+                                <Textarea label="Current Business Needs set out the current priorities as identified in the business plan and highlight those that the Appraisee can make a contribution towards achieving." minRows={3} mb="md"
                                     value={firstYearAppraisalData.currentBusinessNeeds} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, currentBusinessNeeds: e.target.value }))} />
                                 <Textarea label="Record of gathered information relevant to the appraisal" minRows={3} mb="md"
                                     value={firstYearAppraisalData.gatheredInformation} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, gatheredInformation: e.target.value }))} />
-                                <Textarea label="Current Performance — key strengths" minRows={3} mb="md"
+                                <Textarea label="Current Performance key strengths" minRows={3} mb="md"
                                     value={firstYearAppraisalData.currentPerformanceStrengths} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, currentPerformanceStrengths: e.target.value }))} />
 
                                 {/* ── Appraiser Objectives ── */}
                                 <Text fw={700} size="sm" mb="xs" mt="lg" c="#139639">
-                                    Objectives agreed (Objective / Measure / Score 1–5 / Comment)
+                                    Objectives agreed (Objective / Measure / Score 1-5 / Comment)
                                 </Text>
                                 {(firstYearAppraisalData.appraiserObjectives || []).map((obj, idx) => (
                                     <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} key={idx} mb="xs">
@@ -5217,7 +5218,7 @@ export const StaffProfilePage = () => {
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, training3How: e.target.value }))} />
                                 </SimpleGrid>
 
-                                <Textarea label="Job Description — changes/amendments" minRows={2} mb="md"
+                                <Textarea label="Job Description changes/amendments" minRows={2} mb="md"
                                     value={firstYearAppraisalData.jobDescriptionChanges} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, jobDescriptionChanges: e.target.value }))} />
                                 <Textarea label="Interview Notes" minRows={4} mb="md"
@@ -5599,7 +5600,7 @@ export const StaffProfilePage = () => {
                                     {/* Grading Instruction */}
                                     <Box mb="lg" p="sm" style={{ background: 'linear-gradient(135deg, #e3f0f8 0%, #e6f5eb 100%)', borderRadius: '8px', border: '1px solid #b8d4ea' }}>
                                         <Text size="sm" fw={700} c="#139639" ta="center">
-                                            {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1–4 (1 poor, 2 below average, 3 good and 4 excellent)'}
+                                            {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1-4 (1 poor, 2 below average, 3 good and 4 excellent)'}
                                         </Text>
                                     </Box>
 
@@ -6261,17 +6262,17 @@ export const StaffProfilePage = () => {
                                             {/* Grading Instruction */}
                                             <Box mb="md" p="sm" style={{ background: 'linear-gradient(135deg, #e3f0f8 0%, #e6f5eb 100%)', borderRadius: '8px', border: '1px solid #b8d4ea' }}>
                                                 <Text size="sm" fw={700} c="#139639" ta="center">
-                                                    {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1–4 (1 poor, 2 below average, 3 good and 4 excellent)'}
+                                                    {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1-4 (1 poor, 2 below average, 3 good and 4 excellent)'}
                                                 </Text>
                                             </Box>
 
                                             {(() => {
                                                 const layout = getEmploymentReviewLayout(reviewFormSubType);
                                                 const gradeOptions = [
-                                                    { value: '1', label: '1 – Poor' },
-                                                    { value: '2', label: '2 – Below Average' },
-                                                    { value: '3', label: '3 – Good' },
-                                                    { value: '4', label: '4 – Excellent' },
+                                                    { value: '1', label: '1 Poor' },
+                                                    { value: '2', label: '2 Below Average' },
+                                                    { value: '3', label: '3 Good' },
+                                                    { value: '4', label: '4 Excellent' },
                                                 ];
                                                 const reasonLabel = layout?.reasonLabel || 'Comments from the reviewer:';
                                                 const fields = layout ? layout.grades : [

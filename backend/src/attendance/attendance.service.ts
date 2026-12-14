@@ -274,7 +274,7 @@ export class AttendanceService {
       action: AuditAction.UPDATE,
       entityType: 'leave_record',
       entityId: saved.id,
-      summary: `Approved leave ${saved.leaveType} ${saved.startDate}–${saved.endDate}`,
+      summary: `Approved leave ${saved.leaveType} ${saved.startDate} to ${saved.endDate}`,
       ipAddress,
     });
     return this.serializeLeave(saved);
@@ -318,7 +318,7 @@ export class AttendanceService {
       action: AuditAction.UPDATE,
       entityType: 'leave_record',
       entityId: saved.id,
-      summary: `Rejected leave ${saved.leaveType} ${saved.startDate}–${saved.endDate}`,
+      summary: `Rejected leave ${saved.leaveType} ${saved.startDate} to ${saved.endDate}`,
       ipAddress,
     });
     return this.serializeLeave(saved);

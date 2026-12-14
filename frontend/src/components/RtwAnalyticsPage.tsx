@@ -68,7 +68,7 @@ const RtwAnalyticsPage = () => {
     }, [fetchData]);
 
     const formatDate = (dateStr: string | null) => {
-        if (!dateStr) return '—';
+        if (!dateStr) return '';
         return new Date(dateStr).toLocaleDateString('en-GB', {
             day: '2-digit', month: 'short', year: 'numeric'
         });
@@ -298,10 +298,10 @@ const RtwAnalyticsPage = () => {
                                             </Badge>
                                         </Table.Td>
                                         <Table.Td>
-                                            {record.visaType || '—'}
+                                            {record.visaType || ''}
                                         </Table.Td>
                                         <Table.Td>
-                                            {record.shareCode || '—'}
+                                            {record.shareCode || ''}
                                         </Table.Td>
                                         <Table.Td>
                                             {formatDate(record.visaExpiryDate)}

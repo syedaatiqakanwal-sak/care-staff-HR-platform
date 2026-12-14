@@ -7,6 +7,7 @@ import { StaffController } from './staff.controller';
 import { DashboardController } from './dashboard.controller';
 import { StaffProfile } from './staff-profile.entity';
 import { AddressHistory } from './address-history.entity';
+import { RtwHistory } from './rtw-history.entity';
 import { ReviewForm } from './review-form.entity';
 import { ReviewScheduleScheduler } from './review-schedule.scheduler';
 import { TrainingRecord } from '../training/training-record.entity';
@@ -29,6 +30,7 @@ import { Notification } from '../notifications/notification.entity';
         TypeOrmModule.forFeature([
             StaffProfile,
             AddressHistory,
+            RtwHistory,
             ReviewForm,
             TrainingRecord,
             Course,

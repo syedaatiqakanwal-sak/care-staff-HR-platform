@@ -1,4 +1,4 @@
-import { Controller, Get, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { HrReportsService } from './hr-reports.service';
 import { JwtOrApiTokenGuard } from '../staff/jwt-or-api-token.guard';
@@ -7,11 +7,17 @@ import { Roles } from '../auth/roles.decorator';
 import { DASHBOARD_ROLES } from '../users/role.utils';
 import { Param } from '@nestjs/common';
 
+type ReqWithUser = { user?: { userId?: string; id?: string } };
+
 @Controller('reports/hr')
 @UseGuards(JwtOrApiTokenGuard, RolesGuard)
 @Roles(...DASHBOARD_ROLES)
 export class HrReportsController {
   constructor(private readonly hrReportsService: HrReportsService) {}
+
+  private requesterId(req: ReqWithUser): string | undefined {
+    return req?.user?.userId || req?.user?.id;
+  }
 
   private async sendPdf(res: Response, filename: string, buffer: Buffer) {
     res.set({
@@ -78,68 +84,68 @@ export class HrReportsController {
   }
 
   @Get('dbs-renewal')
-  async dbsRenewal(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateDbsRenewalReport();
+  async dbsRenewal(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateDbsRenewalReport(this.requesterId(req));
     await this.sendPdf(res, 'dbs-renewal-report.pdf', buf);
   }
 
   @Get('visa-expiry')
-  async visaExpiry(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateVisaExpiryReport();
+  async visaExpiry(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateVisaExpiryReport(this.requesterId(req));
     await this.sendPdf(res, 'visa-expiry-report.pdf', buf);
   }
 
   @Get('missing-reference')
-  async missingReference(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateMissingReferenceReport();
+  async missingReference(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateMissingReferenceReport(this.requesterId(req));
     await this.sendPdf(res, 'missing-reference-report.pdf', buf);
   }
 
   @Get('training-compliance')
-  async trainingCompliance(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateTrainingComplianceReport();
+  async trainingCompliance(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateTrainingComplianceReport(this.requesterId(req));
     await this.sendPdf(res, 'training-compliance-report.pdf', buf);
   }
 
   @Get('supervision-overdue')
-  async supervisionOverdue(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateSupervisionOverdueReport();
+  async supervisionOverdue(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateSupervisionOverdueReport(this.requesterId(req));
     await this.sendPdf(res, 'supervision-overdue-report.pdf', buf);
   }
 
   @Get('appraisal-due')
-  async appraisalDue(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateAppraisalDueReport();
+  async appraisalDue(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateAppraisalDueReport(this.requesterId(req));
     await this.sendPdf(res, 'appraisal-due-report.pdf', buf);
   }
 
   @Get('review-overdue')
-  async reviewOverdue(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateReviewOverdueReport();
+  async reviewOverdue(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateReviewOverdueReport(this.requesterId(req));
     await this.sendPdf(res, 'review-overdue-report.pdf', buf);
   }
 
   @Get('staff-turnover')
-  async staffTurnover(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateStaffTurnoverReport();
+  async staffTurnover(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateStaffTurnoverReport(this.requesterId(req));
     await this.sendPdf(res, 'staff-turnover-report.pdf', buf);
   }
 
   @Get('cqc-audit')
-  async cqcAudit(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateCqcAuditReport();
+  async cqcAudit(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateCqcAuditReport(this.requesterId(req));
     await this.sendPdf(res, 'cqc-audit-report.pdf', buf);
   }
 
   @Get('compliance/organisation')
-  async complianceOrganisation(@Res() res: Response) {
-    const buf = await this.hrReportsService.generateComplianceReportOrg();
+  async complianceOrganisation(@Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateComplianceReportOrg(this.requesterId(req));
     await this.sendPdf(res, 'compliance-organisation-report.pdf', buf);
   }
 
   @Get('compliance/staff/:userId')
-  async compliancePerStaff(@Param('userId') userId: string, @Res() res: Response) {
-    const buf = await this.hrReportsService.generateComplianceReportForUser(userId);
+  async compliancePerStaff(@Param('userId') userId: string, @Req() req: ReqWithUser, @Res() res: Response) {
+    const buf = await this.hrReportsService.generateComplianceReportForUser(userId, this.requesterId(req));
     await this.sendPdf(res, `compliance-staff-${userId}.pdf`, buf);
   }
 }

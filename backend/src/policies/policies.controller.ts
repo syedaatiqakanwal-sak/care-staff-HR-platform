@@ -74,6 +74,7 @@ export class PolicyReadingController {
     @Query('staffId') staffId: string,
     @Query('policyId') policyId: string,
     @Query('date') date: string,
+    @Request() req: any,
     @Res() res: Response,
   ) {
     if (!staffId || !policyId || !date) {
@@ -86,7 +87,7 @@ export class PolicyReadingController {
       throw new BadRequestException('No sessions found for the specified criteria');
     }
 
-    const doc = this.policyReportService.createMultiSessionReportPdf(sessions as any);
+    const pdfBuffer = await this.policyReportService.createMultiSessionReportPdf(sessions as any, req?.user?.userId);
 
     const firstSession = sessions[0];
     const safePolicy = (((firstSession as any).policy?.title as string) || 'policy')
@@ -101,8 +102,7 @@ export class PolicyReadingController {
       `attachment; filename="policy_reading_${safePolicy}_${date}.pdf"`,
     );
 
-    doc.pipe(res);
-    doc.end();
+    res.send(pdfBuffer);
   }
 
   @Get(':id')
@@ -113,9 +113,9 @@ export class PolicyReadingController {
 
   @Get(':id/pdf')
   @Roles(...DASHBOARD_ROLES)
-  async pdf(@Param('id') id: string, @Res() res: Response) {
+  async pdf(@Param('id') id: string, @Request() req: any, @Res() res: Response) {
     const session = await this.policiesService.adminGetById(id);
-    const doc = this.policyReportService.createSessionReportPdf(session as any);
+    const pdfBuffer = await this.policyReportService.createSessionReportPdf(session as any, req?.user?.userId);
 
     const safePolicy = (((session as any).policy?.title as string) || 'policy')
       .replace(/[^a-z0-9-_ ]/gi, '')
@@ -129,8 +129,7 @@ export class PolicyReadingController {
       `attachment; filename="policy_reading_${safePolicy}_${session.date}.pdf"`,
     );
 
-    doc.pipe(res);
-    doc.end();
+    res.send(pdfBuffer);
   }
 }
 

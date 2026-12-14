@@ -11,7 +11,8 @@ import { AuditAction } from '../audit/audit-action.enum';
 import { isCompanyEmail } from '../config/company-domains';
 import * as crypto from 'crypto';
 import * as puppeteer from 'puppeteer';
-import { puppeteerLaunchOptions } from '../common/puppeteer-pool';
+import { pdfSemaphore, puppeteerLaunchOptions } from '../common/puppeteer-pool';
+import { REPORT_LOGO_DATA_URI } from '../assets/report-logo';
 import {
     R2FilesService,
 } from '../common/r2-files.service';
@@ -487,6 +488,7 @@ export class ReferencesService {
             </head>
             <body>
                 <div class="header">
+                    <img src="${REPORT_LOGO_DATA_URI}" alt="Lets Care All" style="width:72px;height:auto;display:block;margin:0 auto 8px auto;" />
                     <h1>LETS CARE ALL</h1>
                     <div class="subtitle">CHARACTER REFERENCE REQUEST FORM</div>
                 </div>
@@ -802,6 +804,7 @@ export class ReferencesService {
             </head>
             <body>
                 <div class="header">
+                    <img src="${REPORT_LOGO_DATA_URI}" alt="Lets Care All" style="width:72px;height:auto;display:block;margin:0 auto 8px auto;" />
                     <h1>LETS CARE ALL</h1>
                     <div class="subtitle">REFERENCE REQUEST FORM</div>
                 </div>
@@ -1099,23 +1102,7 @@ export class ReferencesService {
         `;
         }
 
-        const browser = await puppeteer.launch(puppeteerLaunchOptions());
-        const page = await browser.newPage();
-        await page.setContent(html, { waitUntil: 'networkidle0' });
-        const pdfBuffer = await page.pdf({
-            format: 'A4',
-            printBackground: true,
-            margin: {
-                top: '15mm',
-                right: '15mm',
-                bottom: '15mm',
-                left: '15mm',
-            },
-        });
-        await browser.close();
-
-        // Convert Uint8Array to Buffer
-        return Buffer.from(pdfBuffer);
+        return this.renderHtmlToPdf(html);
     }
 
     async generateSubmittedReferencePDF(id: string): Promise<Buffer> {
@@ -1289,6 +1276,7 @@ export class ReferencesService {
             </head>
             <body>
                 <div class="header">
+                    <img src="${REPORT_LOGO_DATA_URI}" alt="Lets Care All" style="width:72px;height:auto;display:block;margin:0 auto 8px auto;" />
                     <h1>LETS CARE ALL</h1>
                     <div class="subtitle">CHARACTER REFERENCE REQUEST FORM</div>
                 </div>
@@ -1527,6 +1515,7 @@ export class ReferencesService {
             </head>
             <body>
                 <div class="header">
+                    <img src="${REPORT_LOGO_DATA_URI}" alt="Lets Care All" style="width:72px;height:auto;display:block;margin:0 auto 8px auto;" />
                     <h1>LETS CARE ALL</h1>
                     <div class="subtitle">PROFESSIONAL REFERENCE REQUEST FORM</div>
                 </div>
@@ -1714,23 +1703,32 @@ export class ReferencesService {
             `;
         }
 
-        // Generate PDF using Puppeteer
-        const browser = await puppeteer.launch(puppeteerLaunchOptions());
-        const page = await browser.newPage();
-        await page.setContent(html, { waitUntil: 'networkidle0' });
-        const pdfBuffer = await page.pdf({
-            format: 'A4',
-            printBackground: true,
-            margin: {
-                top: '15mm',
-                right: '15mm',
-                bottom: '15mm',
-                left: '15mm',
-            },
-        });
-        await browser.close();
+        // Generate PDF using Puppeteer (concurrency-capped, browser always closed)
+        return this.renderHtmlToPdf(html);
+    }
 
-        return Buffer.from(pdfBuffer);
+    /** Shared Puppeteer render: concurrency-capped and the browser is always closed. */
+    private async renderHtmlToPdf(html: string): Promise<Buffer> {
+        return pdfSemaphore.run(async () => {
+            const browser = await puppeteer.launch(puppeteerLaunchOptions());
+            try {
+                const page = await browser.newPage();
+                await page.setContent(html, { waitUntil: 'networkidle0' });
+                const pdfBuffer = await page.pdf({
+                    format: 'A4',
+                    printBackground: true,
+                    margin: {
+                        top: '15mm',
+                        right: '15mm',
+                        bottom: '15mm',
+                        left: '15mm',
+                    },
+                });
+                return Buffer.from(pdfBuffer);
+            } finally {
+                await browser.close();
+            }
+        });
     }
 
     private escapeHtml(value: unknown): string {

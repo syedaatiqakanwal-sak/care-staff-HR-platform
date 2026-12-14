@@ -80,7 +80,7 @@ const DbsAnalyticsPage = () => {
     }, [fetchData]);
 
     const formatDate = (dateStr: string | null) => {
-        if (!dateStr) return '—';
+        if (!dateStr) return '';
         return new Date(dateStr).toLocaleDateString('en-GB', {
             day: '2-digit', month: 'short', year: 'numeric'
         });
@@ -257,7 +257,7 @@ const DbsAnalyticsPage = () => {
                                             {record.staffName}
                                         </Table.Td>
                                         <Table.Td>
-                                            {record.dbsNumber || '—'}
+                                            {record.dbsNumber || ''}
                                         </Table.Td>
                                         <Table.Td>
                                             {formatDate(record.issueDate)}

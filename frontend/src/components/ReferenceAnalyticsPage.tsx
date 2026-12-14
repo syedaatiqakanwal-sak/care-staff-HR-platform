@@ -328,7 +328,7 @@ export const ReferenceAnalyticsPage = () => {
                 if (result.processed === 0) {
                     notifications.show({
                         title: 'No Reminders to Send',
-                        message: 'No references are currently eligible for reminders. A reference must be pending/opened (not submitted), under the 4-reminder cap, and either 7+ days since the request (first reminder) or 7+ days since the last reminder (reminders 2–4).',
+                        message: 'No references are currently eligible for reminders. A reference must be pending/opened (not submitted), under the 4-reminder cap, and either 7+ days since the request (first reminder) or 7+ days since the last reminder (reminders 2-4).',
                         color: 'blue',
                         autoClose: 8000,
                     });

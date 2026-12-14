@@ -237,6 +237,27 @@ export class StaffController {
         return this.staffService.linkAddressProof(id, addressId, body.proofDocumentId);
     }
 
+    // --- RTW History Endpoints ---
+
+    @Get(':id/rtw-history')
+    @Roles(...DASHBOARD_ROLES, UserRole.STAFF)
+    getRtwHistory(@Param('id') id: string, @Request() req) {
+        const isSelf = req.user.userId === id;
+        const canViewOthers = canViewOtherStaffProfiles(req.user.role);
+        if (!canViewOthers && !isSelf) throw new ForbiddenException('Access denied');
+        return this.staffService.getRtwHistory(id);
+    }
+
+    @Post(':id/rtw-history/add')
+    @Roles(...MANAGEMENT_ROLES)
+    addNewRtw(@Param('id') id: string, @Request() req) {
+        const canEditOthers = canEditOtherStaffProfiles(req.user.role);
+        if (!canEditOthers && req.user.userId !== id) {
+            throw new ForbiddenException('Access denied');
+        }
+        return this.staffService.addNewRtw(id);
+    }
+
     // --- Review Form Endpoints ---
 
     @Post(':id/review-forms')

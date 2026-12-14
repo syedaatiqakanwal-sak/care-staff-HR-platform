@@ -208,7 +208,7 @@ export function PayrollTab({ profile }: PayrollTabProps) {
   return (
     <Stack gap="xl">
       <Alert color="red" variant="light" icon={<Lock size={16} />}>
-        Payroll storage only — not a payments engine. Restricted to Admin and HR. Bank details are
+        Payroll storage only, not a payments engine. Restricted to Admin and HR. Bank details are
         encrypted at rest and never shown in full.
       </Alert>
 

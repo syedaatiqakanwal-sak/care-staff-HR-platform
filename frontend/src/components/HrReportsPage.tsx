@@ -34,6 +34,7 @@ import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { notifications } from '@mantine/notifications';
 import { employmentStatusLabel } from '../utils/employmentStatus';
+import { formatDate, formatDateTime } from '../utils/formatDate';
 import { SortableTh, compareSortValues, nextSortState } from './SortableTh';
 
 const BRAND_GREEN = '#139639';
@@ -245,17 +246,18 @@ function complianceStatusBadge(value: unknown, isOverall = false) {
   );
 }
 
+/** Date-only values show as DD/MM/YYYY; timestamps as DD/MM/YYYY HH:mm. Anything else (e.g. "Never") is left as is. */
 function formatDateDisplay(value: string) {
   if (!value || value === '-') return value;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString('en-GB');
+  return /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? formatDate(value) : formatDateTime(value);
 }
+
+const DATE_KEY = /(date|at)$/i;
 
 function cellValue(row: PreviewRow, key: string) {
   const v = row[key];
   if (v === null || v === undefined) return '-';
-  if (key.toLowerCase().includes('date') && typeof v === 'string') return formatDateDisplay(v);
+  if (DATE_KEY.test(key) && typeof v === 'string') return formatDateDisplay(v);
   return String(v);
 }
 
@@ -467,7 +469,7 @@ export function HrReportsPage() {
           Select a report to preview data and generate PDF
         </Text>
         <Text size="sm" c="dimmed" mb="xl" fw={600}>
-          Last generated: {lastGenerated || '—'}
+          Last generated: {lastGenerated || ''}
         </Text>
 
         <Box

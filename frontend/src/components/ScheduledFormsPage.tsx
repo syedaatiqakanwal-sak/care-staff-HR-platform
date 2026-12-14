@@ -63,7 +63,7 @@ function formTypeLabel(formType: string): string {
         case 'review':
             return 'Review';
         default:
-            return formType ? formType.charAt(0).toUpperCase() + formType.slice(1) : '—';
+            return formType ? formType.charAt(0).toUpperCase() + formType.slice(1) : '';
     }
 }
 
@@ -173,7 +173,7 @@ const ScheduledFormsPage = () => {
                 <Box>
                     <Title order={2}>Scheduled appraisals & supervisions</Title>
                     <Text c="dimmed" size="sm">
-                        Staff booked for a review, appraisal or supervision, plus active staff with nothing booked — notifications fire when a booked date arrives
+                        Staff booked for a review, appraisal or supervision, plus active staff with nothing booked. Notifications fire when a booked date arrives
                     </Text>
                 </Box>
                 <Button
@@ -201,7 +201,7 @@ const ScheduledFormsPage = () => {
                             <Text size="xs" c="dimmed" fw={700} tt="uppercase">
                                 Appraisals
                             </Text>
-                            <Title order={3}>{loading ? '—' : summary?.counts.appraisals ?? 0}</Title>
+                            <Title order={3}>{loading ? '' : summary?.counts.appraisals ?? 0}</Title>
                         </Box>
                     </Group>
                 </Paper>
@@ -212,7 +212,7 @@ const ScheduledFormsPage = () => {
                             <Text size="xs" c="dimmed" fw={700} tt="uppercase">
                                 Supervisions
                             </Text>
-                            <Title order={3}>{loading ? '—' : summary?.counts.supervisions ?? 0}</Title>
+                            <Title order={3}>{loading ? '' : summary?.counts.supervisions ?? 0}</Title>
                         </Box>
                     </Group>
                 </Paper>
@@ -223,7 +223,7 @@ const ScheduledFormsPage = () => {
                             <Text size="xs" c="dimmed" fw={700} tt="uppercase">
                                 Reviews
                             </Text>
-                            <Title order={3}>{loading ? '—' : summary?.counts.reviews ?? 0}</Title>
+                            <Title order={3}>{loading ? '' : summary?.counts.reviews ?? 0}</Title>
                         </Box>
                     </Group>
                 </Paper>
@@ -235,7 +235,7 @@ const ScheduledFormsPage = () => {
                                 Due today
                             </Text>
                             <Title order={3} c="orange.7">
-                                {loading ? '—' : summary?.counts.dueToday ?? 0}
+                                {loading ? '' : summary?.counts.dueToday ?? 0}
                             </Title>
                         </Box>
                     </Group>
@@ -348,7 +348,7 @@ const ScheduledFormsPage = () => {
                                         <Table.Td>
                                             {row.status === 'NOT_SCHEDULED' && !row.formType ? (
                                                 <Text size="sm" c="dimmed">
-                                                    —
+                                                    
                                                 </Text>
                                             ) : (
                                                 <Badge
@@ -367,7 +367,7 @@ const ScheduledFormsPage = () => {
                                             )}
                                         </Table.Td>
                                         <Table.Td>
-                                            <Text size="sm">{row.formSubType || '—'}</Text>
+                                            <Text size="sm">{row.formSubType || ''}</Text>
                                         </Table.Td>
                                         <Table.Td>
                                             {row.dateOfReview ? (
@@ -384,7 +384,7 @@ const ScheduledFormsPage = () => {
                                                         ? 'No review on record'
                                                         : row.lastReviewDate
                                                           ? `Last review ${new Date(row.lastReviewDate).toLocaleDateString('en-GB')}`
-                                                          : '—'}
+                                                          : ''}
                                                 </Text>
                                             )}
                                         </Table.Td>
@@ -434,7 +434,7 @@ const ScheduledFormsPage = () => {
                                                 </Group>
                                             ) : (
                                                 <Text size="sm" c="dimmed">
-                                                    —
+                                                    
                                                 </Text>
                                             )}
                                         </Table.Td>

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import Imap from 'node-imap';
+import { formatDateLongGB } from '../common/format-date';
 
 @Injectable()
 export class EmailService {
@@ -526,7 +527,7 @@ export function buildReviewScheduleEmailHtml(
                         <p style="color: rgba(255,255,255,0.9); margin: 6px 0 0 0;">${escapeHtml(formLabel)} Scheduled</p>
                     </div>
                     <p>Hello ${escapeHtml(payload.staffName || '')},</p>
-                    <p>Your <strong>${escapeHtml(formLabel.toLowerCase())}</strong> has been scheduled for <strong>${escapeHtml(payload.reviewDate || '')}</strong>.</p>
+                    <p>Your <strong>${escapeHtml(formLabel.toLowerCase())}</strong> has been scheduled for <strong>${escapeHtml(formatDateLongGB(payload.reviewDate, ''))}</strong>.</p>
                     ${notesBlock}
                     <p>Please log in to the HR platform for full details.</p>
                     <p style="margin-top: 24px;">Regards,<br/><strong>Lets Care All HR Team</strong></p>

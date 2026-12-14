@@ -23,6 +23,7 @@ import { Key, Plus, Trash2, Copy, Check, AlertCircle, Calendar, Clock } from 'lu
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 import { AppConfirmModal } from './AppConfirmModal';
+import { formatDateTime } from '../utils/formatDate';
 
 interface ApiToken {
     id: string;
@@ -165,7 +166,7 @@ export const ApiTokensPage = () => {
 
     const formatDate = (dateString: string | null) => {
         if (!dateString) return 'Never';
-        return new Date(dateString).toLocaleString();
+        return formatDateTime(dateString);
     };
 
     const isExpired = (expiresAt: string | null) => {
