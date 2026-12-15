@@ -379,6 +379,31 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
     );
 };
 
+// Match Scheduled Forms page status from date + signatures
+const getReviewScheduleStatus = (form: {
+    dateOfReview?: string | null;
+    formSubType?: string | null;
+    careStaffSignature?: string | null;
+    reviewerSignature?: string | null;
+}): 'Completed' | 'Due today' | 'Overdue' | 'Upcoming' => {
+    const hasSig = (value?: string | null) =>
+        typeof value === 'string' && value.trim().length > 0 && value !== 'null' && value !== 'undefined';
+    const staffSigned = hasSig(form.careStaffSignature);
+    const isSelfReview =
+        form.formSubType === 'Appraisal Form 3 Self Review' ||
+        form.formSubType === 'Appraisal Form 4 Self Review';
+    const completed = isSelfReview ? staffSigned : staffSigned && hasSig(form.reviewerSignature);
+    if (completed) return 'Completed';
+
+    const date = String(form.dateOfReview || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Upcoming';
+    const today = new Date();
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (date === todayStr) return 'Due today';
+    if (date < todayStr) return 'Overdue';
+    return 'Upcoming';
+};
+
 // Review Form Cards Component (similar to Course Cards)
 const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocumentView, isAdmin, canDelete }: { forms: any[], onEdit: (form: any) => void, onDelete: (form: any) => void, onDownload: (form: any) => void, onView: (form: any) => void, onDocumentView: (form: any) => void, isAdmin: boolean, canDelete?: boolean }) => {
     const allowDelete = canDelete ?? isAdmin;
@@ -399,6 +424,10 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocume
                 const bgIdx = i % cardGradients.length;
                 const bg = cardGradients[bgIdx];
                 const formTypeLabel = form.formType === 'review' ? 'Review' : form.formType === 'appraisal' ? 'Appraisal' : 'Supervision';
+                const scheduleStatus = getReviewScheduleStatus(form);
+                const dateLabel = form.dateOfReview
+                    ? new Date(form.dateOfReview).toLocaleDateString('en-GB')
+                    : '';
 
                 return (
                     <Paper key={form.id} p="md" radius="xl" withBorder={false} style={{
@@ -458,7 +487,7 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocume
                         <Title order={5} mb={2} size={16} fw={800} c="white" lineClamp={2}>{form.formSubType} {formTypeLabel}</Title>
                         <Text size="xs" c="white" opacity={0.9} fw={600} mb={4} lineClamp={1}>{form.staffName}</Text>
                         <Badge variant="filled" size="sm" radius="sm" style={{ background: '#ffffff', color: '#0f172a' }}>
-                            {new Date(form.dateOfReview).toLocaleDateString('en-GB')}
+                            {dateLabel ? `${scheduleStatus} · ${dateLabel}` : scheduleStatus}
                         </Badge>
                     </Paper>
                 );

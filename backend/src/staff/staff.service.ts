@@ -1216,16 +1216,38 @@ export class StaffService {
 
         const todayStr = this.londonDateString(0);
         const fromStr = this.londonDateString(-14);
+        const selfReviewSubtypes = [
+            'Appraisal Form 3 Self Review',
+            'Appraisal Form 4 Self Review',
+        ];
 
+        // Same "due" rule as the main HR dashboard tiles: incomplete forms with
+        // dateOfReview on or before today. Also keep recent completed + upcoming
+        // rows in the list (14-day lookback) so the schedule page stays useful.
         const forms = await this.reviewFormRepository
             .createQueryBuilder('rf')
             .leftJoinAndSelect('rf.staff', 'staff')
             .leftJoinAndSelect('staff.user', 'user')
             .where('rf.dateOfReview IS NOT NULL')
-            .andWhere('rf.dateOfReview >= :from', { from: fromStr })
+            .andWhere(
+                `(
+                    rf.dateOfReview >= :from
+                    OR (
+                        rf.dateOfReview < :today
+                        AND (
+                            rf.careStaffSignature IS NULL OR BTRIM(rf.careStaffSignature) = ''
+                            OR (
+                                rf.formSubType NOT IN (:...selfReviewSubtypes)
+                                AND (rf.reviewerSignature IS NULL OR BTRIM(rf.reviewerSignature) = '')
+                            )
+                        )
+                    )
+                )`,
+                { from: fromStr, today: todayStr, selfReviewSubtypes },
+            )
             .orderBy('rf.dateOfReview', 'ASC')
             .addOrderBy('rf.createdAt', 'DESC')
-            .take(150)
+            .take(300)
             .getMany();
 
         const records = forms.map((rf) => {
@@ -1251,6 +1273,9 @@ export class StaffService {
             };
         });
 
+        // Type cards match main dashboard "Reviews/Supervisions/Appraisals Due":
+        // incomplete due today + overdue (not upcoming or completed).
+        const dueRows = records.filter((r) => r.status === 'due_today' || r.status === 'overdue');
         const openRows = records.filter((r) => r.status === 'upcoming' || r.status === 'due_today');
 
         // Active staff with nothing booked in the same window as the list above.
@@ -1309,9 +1334,9 @@ export class StaffService {
 
         return {
             counts: {
-                reviews: openRows.filter((r) => r.formType === 'review').length,
-                appraisals: openRows.filter((r) => r.formType === 'appraisal').length,
-                supervisions: openRows.filter((r) => r.formType === 'supervision').length,
+                reviews: dueRows.filter((r) => r.formType === 'review').length,
+                appraisals: dueRows.filter((r) => r.formType === 'appraisal').length,
+                supervisions: dueRows.filter((r) => r.formType === 'supervision').length,
                 dueToday: records.filter((r) => r.status === 'due_today').length,
                 totalUpcoming: openRows.length,
                 notScheduled: unscheduledRecords.length,

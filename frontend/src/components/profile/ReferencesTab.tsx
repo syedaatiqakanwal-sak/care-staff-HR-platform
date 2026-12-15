@@ -136,19 +136,37 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
         : null;
     const refToDeleteIsSubmitted = (() => {
         if (!refToDelete) return false;
-        const status = String(refToDelete.status || '').toLowerCase();
-        return status === 'submitted' || status === 'completed' || !!refToDelete.submittedAt;
+        const status = String(refToDelete.status || '').trim().toLowerCase();
+        const hasSubmissionData =
+            !!refToDelete.submissionData &&
+            typeof refToDelete.submissionData === 'object' &&
+            Object.keys(refToDelete.submissionData).length > 0;
+        return status === 'submitted' || status === 'completed' || !!refToDelete.submittedAt || hasSubmissionData;
     })();
 
     const confirmDeleteReference = async (reason?: string) => {
         const refId = confirmDeleteRefId;
         if (!refId) return;
+        const cleanReason = String(reason || '').replace(/\s+/g, ' ').trim();
+        if (refToDeleteIsSubmitted && cleanReason.length < 10) {
+            notifications.show({
+                title: 'Reason required',
+                message: 'Enter at least 10 characters explaining why this submitted reference is being deleted.',
+                color: 'red',
+            });
+            return;
+        }
         setDeletingReference(true);
         try {
             const token = localStorage.getItem('token');
             await axios.delete(`/api/v1/references/${refId}`, {
-                headers: { Authorization: `Bearer ${token}` },
-                ...(reason ? { data: { reason } } : {}),
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                ...(cleanReason
+                    ? { data: { reason: cleanReason }, params: { reason: cleanReason } }
+                    : {}),
             });
             setConfirmDeleteRefId(null);
             notifications.show({ title: 'Deleted', message: 'Reference removed.', color: 'blue' });
@@ -1428,7 +1446,10 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                     confirmColor: 'red',
                 }}
                 onCancel={() => setConfirmDeleteRefId(null)}
-                onConfirm={() => confirmDeleteReference()}
+                onConfirm={() => {
+                    if (refToDeleteIsSubmitted) return;
+                    confirmDeleteReference();
+                }}
             />
         </Stack>
     );

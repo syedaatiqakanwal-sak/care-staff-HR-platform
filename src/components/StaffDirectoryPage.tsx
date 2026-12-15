@@ -24,16 +24,18 @@ import { AddStaffModal } from './AddStaffModal';
 import { useRole } from '../hooks/useRole';
 import api from '../utils/api';
 import { fetchAuthorizedImageObjectUrl } from '../utils/authImage';
+import { employmentStatusLabel } from '../utils/employmentStatus';
 
 const BRAND_GREEN = '#139639';
 const PAGE_SIZE = 12;
 
 const METRIC_FILTER_LABELS: Record<string, string> = {
     active: 'Total Active',
-    new_starters: 'New Starters',
-    on_shadow: 'On Shadow',
+    new_starters: 'New starters (last 90 days)',
+    on_shadow: 'ON SHADOW',
     dbs_expiring: 'DBS Expiring',
     dbs_declaration_due: 'DBS Declaration Due',
+    missing_dbs: 'Missing DBS',
     share_code_expiring: 'Share Code Expiring',
     visa_expiring: 'Visa Expiring',
     training_due: 'Training Due',
@@ -260,9 +262,10 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
         const active = directoryStaff.filter((s) => s.isActive).length;
         const inactive = directoryStaff.filter((s) => !s.isActive).length;
         const archived = archivedRows.length;
-        // All = active + inactive only (archived appear only on the Archived tab)
-        const total = active + inactive;
-        return { total, active, inactive, archived };
+        // All count includes archived; All list still excludes archived (Archived tab only)
+        const directory = active + inactive;
+        const total = directory + archived;
+        return { total, directory, active, inactive, archived };
     }, [directoryStaff, archivedRows]);
 
     const combinedSearch = debouncedSearch || searchQuery.trim().toLowerCase();
@@ -546,8 +549,26 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                             Staff Directory
                             {!loading && (
                                 <Text span c="dimmed" fw={700} size="lg" ml="sm">
-                                    ({listed.length}
-                                    {statusTab !== 'archived' && listed.length !== counts.total ? ` of ${counts.total}` : ''})
+                                    {(() => {
+                                        const showAllTotal =
+                                            statusTab === 'all' && !combinedSearch && !filterUserIds;
+                                        const tabTotal =
+                                            statusTab === 'active'
+                                                ? counts.active
+                                                : statusTab === 'inactive'
+                                                  ? counts.inactive
+                                                  : statusTab === 'archived'
+                                                    ? counts.archived
+                                                    : counts.directory;
+                                        const shown = showAllTotal ? counts.total : listed.length;
+                                        const ofSuffix =
+                                            !showAllTotal &&
+                                            statusTab !== 'archived' &&
+                                            listed.length !== tabTotal
+                                                ? ` of ${tabTotal}`
+                                                : '';
+                                        return `(${shown}${ofSuffix})`;
+                                    })()}
                                 </Text>
                             )}
                         </Title>
@@ -617,20 +638,21 @@ export const StaffDirectoryPage = ({ searchQuery = '' }: { searchQuery?: string 
                                     .join('')
                                     .toUpperCase()
                                     .slice(0, 2);
+                                const rawStatus = member.employmentStatus || 'ACTIVE';
                                 const statusLabel =
                                     member.kind === 'no_profile'
                                         ? 'No profile'
                                         : member.kind === 'archived' || member.employmentStatus === 'LEAVER'
                                           ? 'Archived'
-                                          : member.employmentStatus || 'ACTIVE';
+                                          : employmentStatusLabel(rawStatus);
                                 const statusColor =
                                     member.kind === 'no_profile'
                                         ? 'gray'
                                         : member.kind === 'archived' || member.employmentStatus === 'LEAVER'
                                           ? 'gray'
-                                          : statusLabel === 'ACTIVE'
+                                          : rawStatus === 'ACTIVE'
                                             ? 'green'
-                                            : statusLabel === 'ON_SHADOW'
+                                            : rawStatus === 'ON_SHADOW'
                                               ? 'blue'
                                               : 'teal';
 

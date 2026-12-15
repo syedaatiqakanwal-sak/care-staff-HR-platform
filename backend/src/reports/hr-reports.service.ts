@@ -836,11 +836,14 @@ export class HrReportsService {
   }
 
   async getAllRtwForAnalytics() {
+    // Current RTW on staff_profiles plus archived checks from rtw_history,
+    // so previous completed records stay visible after Add RTW.
     const allStaff = await this.dataSource.query(
       `
       SELECT
-        sp.id AS id,
-        CONCAT(COALESCE(sp."firstName", ''), ' ', COALESCE(sp."lastName", '')) AS "staffName",
+        sp.id::text AS id,
+        'current'::text AS "recordKind",
+        TRIM(CONCAT(COALESCE(sp."firstName", ''), ' ', COALESCE(sp."lastName", ''))) AS "staffName",
         sp."isUkNational" AS "isUkNational",
         sp."isEeaNational" AS "isEeaNational",
         sp."visaType" AS "visaType",
@@ -851,12 +854,42 @@ export class HrReportsService {
         sp."rightToWorkStatus" AS "rightToWorkStatus",
         sp."right_to_work_check_completed" AS "rightToWorkCheckCompleted",
         sp."right_to_work_check_date" AS "rightToWorkCheckDate",
-        sp."right_to_work_check_expiry_date" AS "rightToWorkCheckExpiryDate"
+        sp."right_to_work_check_expiry_date" AS "rightToWorkCheckExpiryDate",
+        NULL::timestamptz AS "archivedAt",
+        sp."lastName" AS "sortLastName",
+        sp."firstName" AS "sortFirstName"
       FROM staff_profiles sp
-      ORDER BY sp."lastName" ASC NULLS LAST
+
+      UNION ALL
+
+      SELECT
+        h.id::text AS id,
+        'history'::text AS "recordKind",
+        TRIM(CONCAT(COALESCE(sp."firstName", ''), ' ', COALESCE(sp."lastName", ''))) AS "staffName",
+        h."isUkNational" AS "isUkNational",
+        h."isEeaNational" AS "isEeaNational",
+        h."visaType" AS "visaType",
+        h."visaOrBrpNumber" AS "visaOrBrpNumber",
+        h."visaExpiryDate" AS "visaExpiryDate",
+        COALESCE(h."shareCode", h."visaOrBrpNumber") AS "shareCode",
+        h."shareCodeGeneratedDate" AS "shareCodeGeneratedDate",
+        NULL::varchar AS "rightToWorkStatus",
+        h."rightToWorkCheckCompleted" AS "rightToWorkCheckCompleted",
+        h."rightToWorkCheckDate" AS "rightToWorkCheckDate",
+        h."rightToWorkCheckExpiryDate" AS "rightToWorkCheckExpiryDate",
+        h."archivedAt" AS "archivedAt",
+        sp."lastName" AS "sortLastName",
+        sp."firstName" AS "sortFirstName"
+      FROM rtw_history h
+      INNER JOIN staff_profiles sp ON sp.id = h."staffId"
+
+      ORDER BY "sortLastName" ASC NULLS LAST, "sortFirstName" ASC NULLS LAST, "archivedAt" DESC NULLS FIRST
       `,
     );
 
-    return allStaff;
+    return allStaff.map((row: Record<string, unknown>) => {
+      const { sortLastName: _l, sortFirstName: _f, ...rest } = row;
+      return rest;
+    });
   }
 }

@@ -782,6 +782,19 @@ export class DocumentsService {
       `,
     );
 
+    const [missingRow] = await this.dbsRepo.query(
+      `
+      SELECT COUNT(*)::int AS count
+      FROM users u
+      INNER JOIN staff_profiles sp ON sp."userId" = u.id
+      WHERE u.role = 'STAFF'
+        AND COALESCE(sp."employmentStatus"::text, 'ACTIVE') = 'ACTIVE'
+        AND NOT EXISTS (
+          SELECT 1 FROM dbs_records d WHERE d."staffId" = sp.id
+        )
+      `,
+    );
+
     return {
       total: Number(row?.total ?? 0),
       updateServiceEnrolled: Number(row?.updateServiceEnrolled ?? 0),
@@ -789,7 +802,41 @@ export class DocumentsService {
       expiringIn90Days: Number(row?.expiringIn90Days ?? 0),
       expired: Number(row?.expired ?? 0),
       noRenewalDate: Number(row?.noRenewalDate ?? 0),
+      missingDbs: Number(missingRow?.count ?? 0),
     };
+  }
+
+  /** ACTIVE staff with no dbs_records row — same rule as HR dashboard Missing DBS. */
+  async getMissingDbsStaff() {
+    const rows: Array<{
+      staffId: string;
+      userId: string | null;
+      staffName: string;
+      lcaNumber: string | null;
+    }> = await this.dbsRepo.query(
+      `
+      SELECT
+        sp.id AS "staffId",
+        sp."userId" AS "userId",
+        TRIM(CONCAT(COALESCE(sp."firstName", ''), ' ', COALESCE(sp."lastName", ''))) AS "staffName",
+        COALESCE(sp."lcaNumber", sp."ilccsNumber") AS "lcaNumber"
+      FROM users u
+      INNER JOIN staff_profiles sp ON sp."userId" = u.id
+      WHERE u.role = 'STAFF'
+        AND COALESCE(sp."employmentStatus"::text, 'ACTIVE') = 'ACTIVE'
+        AND NOT EXISTS (
+          SELECT 1 FROM dbs_records d WHERE d."staffId" = sp.id
+        )
+      ORDER BY sp."lastName" ASC NULLS LAST, sp."firstName" ASC NULLS LAST
+      `,
+    );
+
+    return rows.map((r) => ({
+      staffId: r.staffId,
+      userId: r.userId,
+      staffName: (r.staffName || '').trim() || 'Unknown',
+      lcaNumber: r.lcaNumber,
+    }));
   }
 
   async getAllDbsForAnalytics(page = 1, limit = 100) {

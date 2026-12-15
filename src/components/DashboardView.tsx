@@ -34,6 +34,7 @@ import {
     Info,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import { ScheduleFormModal, type StaffOption } from './ScheduleFormModal';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { notifications } from '@mantine/notifications';
@@ -50,6 +51,7 @@ type HrStats = {
     staffOnShadow: number;
     dbsExpiringSoon: number;
     dbsDeclarationDue: number;
+    missingDbsStaff: number;
     shareCodeExpiring: number;
     visaExpiringSoon: number;
     trainingDue: number;
@@ -57,7 +59,7 @@ type HrStats = {
     supervisionsDue: number;
     appraisalsDue: number;
     staffCompliancePercentage: number;
-    fullyCompliantStaff?: number;
+    fullyCompliantStaff?: number | null;
 };
 
 type MetricTile = {
@@ -75,10 +77,11 @@ type MetricTile = {
 const METRIC_TILES: MetricTile[] = [
     { key: 'total', label: 'Total Staff', field: 'totalUsers', filter: '', icon: Users, gradient: `linear-gradient(145deg, ${BRAND_BLUE} 0%, #0e4f78 100%)`, shadow: 'rgba(38, 127, 186, 0.28)' },
     { key: 'active', label: 'Total Active', field: 'totalActive', filter: 'active', icon: UserCheck, gradient: `linear-gradient(145deg, ${BRAND_GREEN} 0%, #0e7a2d 100%)`, shadow: 'rgba(19, 150, 57, 0.28)' },
-    { key: 'new', label: 'New Starters', field: 'newStarters', filter: 'new_starters', icon: Star, gradient: `linear-gradient(145deg, ${BRAND_BLUE} 0%, #1d6a9e 100%)`, shadow: 'rgba(38, 127, 186, 0.28)' },
-    { key: 'shadow', label: 'On Shadow', field: 'staffOnShadow', filter: 'on_shadow', icon: Eye, gradient: `linear-gradient(145deg, #1a9b4a 0%, ${BRAND_BLUE} 100%)`, shadow: 'rgba(19, 150, 57, 0.24)' },
+    { key: 'new', label: 'New starters (last 90 days)', field: 'newStarters', filter: 'new_starters', icon: Star, gradient: `linear-gradient(145deg, ${BRAND_BLUE} 0%, #1d6a9e 100%)`, shadow: 'rgba(38, 127, 186, 0.28)' },
+    { key: 'shadow', label: 'ON SHADOW', field: 'staffOnShadow', filter: 'on_shadow', icon: Eye, gradient: `linear-gradient(145deg, #1a9b4a 0%, ${BRAND_BLUE} 100%)`, shadow: 'rgba(19, 150, 57, 0.24)' },
     { key: 'dbs', label: 'DBS Expiring', field: 'dbsExpiringSoon', filter: 'dbs_expiring', icon: Shield, gradient: `linear-gradient(145deg, ${BRAND_BLUE} 0%, #155f8f 100%)`, shadow: 'rgba(38, 127, 186, 0.28)', href: '/dashboard/dbs/analytics' },
     { key: 'dbs-declaration', label: 'DBS Declaration Due', field: 'dbsDeclarationDue', filter: 'dbs_declaration_due', icon: Shield, gradient: `linear-gradient(145deg, ${BRAND_GREEN} 0%, #0a5c24 100%)`, shadow: 'rgba(19, 150, 57, 0.28)', href: '/dashboard/dbs/analytics' },
+    { key: 'missing-dbs', label: 'Missing DBS', field: 'missingDbsStaff', filter: 'missing_dbs', icon: Shield, gradient: `linear-gradient(145deg, ${BRAND_BLUE} 0%, #155f8f 100%)`, shadow: 'rgba(38, 127, 186, 0.28)' },
     { key: 'share-code', label: 'Share Code Expiring', field: 'shareCodeExpiring', filter: 'share_code_expiring', icon: Shield, gradient: `linear-gradient(145deg, #2f89c4 0%, ${BRAND_BLUE} 100%)`, shadow: 'rgba(38, 127, 186, 0.26)', href: '/dashboard/rtw/analytics' },
     { key: 'visa', label: 'Visa Expiring', field: 'visaExpiringSoon', filter: 'visa_expiring', icon: Plane, gradient: `linear-gradient(145deg, #18a34a 0%, ${BRAND_GREEN} 100%)`, shadow: 'rgba(19, 150, 57, 0.26)', href: '/dashboard/reports?report=visa-expiry' },
     { key: 'training', label: 'Training Due', field: 'trainingDue', filter: 'training_due', icon: GraduationCap, gradient: `linear-gradient(145deg, ${BRAND_BLUE} 0%, ${BRAND_GREEN} 100%)`, shadow: 'rgba(38, 127, 186, 0.24)' },
@@ -94,42 +97,8 @@ const QUICK_ACTIONS = [
     { key: 'schedule-supervision', label: 'Schedule Supervision', icon: Users },
     { key: 'schedule-appraisal', label: 'Schedule Appraisal', icon: Calendar },
     { key: 'send-reference', label: 'Send Reference Request', icon: Mail },
-    { key: 'create-appraisal', label: 'Create Appraisal', icon: ClipboardList },
     { key: 'compliance-report', label: 'Generate Compliance Report', icon: FileBarChart },
 ];
-
-type StaffOption = {
-    value: string;
-    label: string;
-    startDate: string | null;
-};
-
-/** Months after the start date. Taken from the subtype name, not from a stored rule. */
-const SCHEDULE_INTERVAL_MONTHS: Record<string, number> = {
-    '2nd Month': 2,
-    '3rd Month': 3,
-    '4th Month': 4,
-    '6 Month': 6,
-    '8 Month': 8,
-    '9 Month': 9,
-    '10 Month': 10,
-    '1st Year Appraisal': 12,
-    'Second Year Appraisal': 24,
-    '1st Year 6th Month': 6,
-    '2nd Year 6th Month': 18,
-};
-
-function addMonthsToDate(isoDate: string, months: number): string {
-    const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!match) return '';
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    const firstOfTarget = new Date(Date.UTC(year, month - 1 + months, 1));
-    const lastDay = new Date(Date.UTC(firstOfTarget.getUTCFullYear(), firstOfTarget.getUTCMonth() + 1, 0)).getUTCDate();
-    const result = new Date(Date.UTC(firstOfTarget.getUTCFullYear(), firstOfTarget.getUTCMonth(), Math.min(day, lastDay)));
-    return result.toISOString().slice(0, 10);
-}
 
 type RawStaffProfile = {
     user?: { id?: string };
@@ -148,6 +117,7 @@ export const DashboardView = () => {
         staffOnShadow: 0,
         dbsExpiringSoon: 0,
         dbsDeclarationDue: 0,
+        missingDbsStaff: 0,
         shareCodeExpiring: 0,
         visaExpiringSoon: 0,
         trainingDue: 0,
@@ -165,11 +135,6 @@ export const DashboardView = () => {
     const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
     const [scheduleModalTitle, setScheduleModalTitle] = useState('Schedule Review');
     const [scheduleType, setScheduleType] = useState<'review' | 'supervision' | 'appraisal'>('review');
-    const [scheduleSubType, setScheduleSubType] = useState('');
-    const [scheduleStaffId, setScheduleStaffId] = useState<string | null>(null);
-    const [scheduleDate, setScheduleDate] = useState('');
-    const [scheduleNotes, setScheduleNotes] = useState('');
-    const [submittingSchedule, setSubmittingSchedule] = useState(false);
 
     const [uploadModalOpen, setUploadModalOpen] = useState(false);
     const [uploadStaffId, setUploadStaffId] = useState<string | null>(null);
@@ -229,25 +194,11 @@ export const DashboardView = () => {
             return;
         }
 
-        if (actionKey === 'schedule-review' || actionKey === 'schedule-supervision' || actionKey === 'schedule-appraisal' || actionKey === 'create-appraisal') {
+        if (actionKey === 'schedule-review' || actionKey === 'schedule-supervision' || actionKey === 'schedule-appraisal') {
             await loadStaffOptions();
             const nextType = actionKey.includes('supervision') ? 'supervision' : actionKey.includes('appraisal') ? 'appraisal' : 'review';
-            setScheduleModalTitle(
-                actionKey === 'create-appraisal'
-                    ? 'Create Appraisal'
-                    : `Schedule ${nextType.charAt(0).toUpperCase()}${nextType.slice(1)}`,
-            );
+            setScheduleModalTitle(`Schedule ${nextType.charAt(0).toUpperCase()}${nextType.slice(1)}`);
             setScheduleType(nextType);
-            setScheduleSubType(
-                nextType === 'review'
-                    ? '2nd Month'
-                    : nextType === 'appraisal'
-                      ? '1st Year Appraisal'
-                      : '1st Year 6th Month',
-            );
-            setScheduleStaffId(null);
-            setScheduleDate('');
-            setScheduleNotes('');
             setScheduleModalOpen(true);
             return;
         }
@@ -272,39 +223,6 @@ export const DashboardView = () => {
             setComplianceStaffId(null);
             setComplianceModalOpen(true);
             return;
-        }
-    };
-
-    const suggestScheduleDate = (staffId: string | null, subType: string) => {
-        const months = SCHEDULE_INTERVAL_MONTHS[subType];
-        const startDate = staffOptions.find((option) => option.value === staffId)?.startDate;
-        if (!months || !startDate) return;
-        setScheduleDate(addMonthsToDate(startDate, months));
-    };
-
-    const submitSchedule = async () => {
-        if (!scheduleStaffId || !scheduleDate || !scheduleSubType) {
-            notifications.show({ title: 'Missing fields', message: 'Please select staff, type, and date', color: 'red' });
-            return;
-        }
-        const selected = staffOptions.find((s) => s.value === scheduleStaffId);
-        const staffName = selected?.label?.split(' (')[0] || 'Staff member';
-        setSubmittingSchedule(true);
-        try {
-            await api.post(`/api/v1/staff/${scheduleStaffId}/review-forms`, {
-                formType: scheduleType,
-                formSubType: scheduleSubType,
-                staffName,
-                dateOfReview: scheduleDate,
-                documentationComments: scheduleNotes || '',
-            });
-            notifications.show({ title: 'Saved', message: `${scheduleType} scheduled successfully`, color: 'green' });
-            setScheduleModalOpen(false);
-        } catch (error: unknown) {
-            const msg = axios.isAxiosError(error) ? error.response?.data?.message || 'Failed to save form' : 'Failed to save form';
-            notifications.show({ title: 'Error', message: String(msg), color: 'red' });
-        } finally {
-            setSubmittingSchedule(false);
         }
     };
 
@@ -375,6 +293,14 @@ export const DashboardView = () => {
                 }
                 .compliance-dashboard .metrics-grid {
                     align-content: start;
+                    display: grid !important;
+                    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+                    gap: 10px;
+                }
+                @media (min-width: 1400px) {
+                    .compliance-dashboard .metrics-grid {
+                        grid-template-columns: repeat(7, minmax(0, 1fr));
+                    }
                 }
                 .compliance-dashboard .lower-grid {
                     flex: 1 1 auto;
@@ -385,6 +311,11 @@ export const DashboardView = () => {
                 .compliance-dashboard .lower-grid > * {
                     height: 100%;
                     min-height: 0;
+                }
+                .compliance-dashboard .compliance-card {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
                 }
             `}</style>
             <Container
@@ -429,10 +360,8 @@ export const DashboardView = () => {
                     </Button>
                 </Group>
 
-                <SimpleGrid
+                <Box
                     className="metrics-grid"
-                    cols={{ base: 2, sm: 3, md: 4, lg: 6 }}
-                    spacing={10}
                     style={{ flexShrink: 0 }}
                 >
                     {METRIC_TILES.map((tile) => {
@@ -449,10 +378,9 @@ export const DashboardView = () => {
                                     <Group gap={4} wrap="nowrap">
                                         <Text
                                             fw={800}
-                                            tt="uppercase"
                                             c="white"
                                             lineClamp={2}
-                                            style={{ lineHeight: 1.2, opacity: 0.95, fontSize: 10, letterSpacing: '0.04em' }}
+                                            style={{ lineHeight: 1.2, opacity: 0.95, fontSize: 10, letterSpacing: '0.02em' }}
                                         >
                                             {tile.label}
                                         </Text>
@@ -521,13 +449,13 @@ export const DashboardView = () => {
                                         c="white"
                                         style={{ lineHeight: 1, fontSize: '1.8rem' }}
                                     >
-                                        {loading ? '—' : value}
+                                        {loading ? '' : value}
                                     </Title>
                                 </Paper>
                             </UnstyledButton>
                         );
                     })}
-                </SimpleGrid>
+                </Box>
 
                 <SimpleGrid
                     className="lower-grid"
@@ -536,6 +464,7 @@ export const DashboardView = () => {
                     style={{ flex: 1, minHeight: 0, height: '100%' }}
                 >
                     <Paper
+                        className="compliance-card"
                         p={16}
                         radius="lg"
                         h="100%"
@@ -545,6 +474,7 @@ export const DashboardView = () => {
                             boxShadow: '0 10px 40px rgba(38, 127, 186, 0.3)',
                             display: 'flex',
                             alignItems: 'center',
+                            justifyContent: 'center',
                             height: '100%',
                             minHeight: 0,
                         }}
@@ -569,7 +499,9 @@ export const DashboardView = () => {
                                 </Title>
                                 <Text opacity={0.9} maw={340} style={{ fontSize: 12 }}>
                                     Average score {data.staffCompliancePercentage}% ·{' '}
-                                    {data.fullyCompliantStaff ?? 0} of {data.totalActive || data.totalUsers} fully compliant
+                                    {data.fullyCompliantStaff == null
+                                        ? 'Compliance data incomplete'
+                                        : `${data.fullyCompliantStaff} of ${data.totalActive || data.totalUsers} fully compliant`}
                                 </Text>
                             </Stack>
                             <RingProgress
@@ -684,82 +616,14 @@ export const DashboardView = () => {
                 </SimpleGrid>
             </Container>
 
-            <Modal
+            <ScheduleFormModal
                 opened={scheduleModalOpen}
                 onClose={() => setScheduleModalOpen(false)}
                 title={scheduleModalTitle}
-                centered
-            >
-                <Stack>
-                    <Select
-                        label="Staff member"
-                        placeholder="Select staff"
-                        data={staffOptions}
-                        value={scheduleStaffId}
-                        onChange={(value) => {
-                            setScheduleStaffId(value);
-                            suggestScheduleDate(value, scheduleSubType);
-                        }}
-                        searchable
-                        disabled={staffLoading}
-                    />
-                    <TextInput
-                        label="Date"
-                        type="date"
-                        value={scheduleDate}
-                        onChange={(e) => setScheduleDate(e.currentTarget.value)}
-                    />
-                    <Select
-                        label="Type"
-                        value={scheduleSubType}
-                        onChange={(v) => {
-                            const next = v || '';
-                            setScheduleSubType(next);
-                            suggestScheduleDate(scheduleStaffId, next);
-                        }}
-                        data={
-                            scheduleType === 'review'
-                                ? [
-                                      { value: '2nd Month', label: '2nd Month Review' },
-                                      { value: '3rd Month', label: '3rd Month Review' },
-                                      { value: '4th Month', label: '4th Month Review' },
-                                      { value: '6 Month', label: '6 Month Review' },
-                                      { value: '8 Month', label: '8 Month Review' },
-                                      { value: '9 Month', label: '9 Month Review' },
-                                      { value: '10 Month', label: '10 Month Review' },
-                                      { value: 'General Employment Progress Review', label: 'General Employment Progress Review' },
-                                  ]
-                                : scheduleType === 'appraisal'
-                                  ? [
-                                        { value: '1st Year Appraisal', label: 'Annual Appraisal Performance Form 1' },
-                                        { value: 'Second Year Appraisal', label: 'Annual Appraisal Performance Form 2' },
-                                        { value: 'Appraisal Form 3', label: 'Annual Appraisal Performance Form 3 - Objectives' },
-                                        { value: 'Appraisal Form 3 Self Review', label: 'Annual Appraisal Performance Form 3 - Self Review' },
-                                        { value: 'Appraisal Form 4', label: 'Annual Appraisal Performance Form 4 - Objectives' },
-                                        { value: 'Appraisal Form 4 Self Review', label: 'Annual Appraisal Performance Form 4 - Self Review' },
-                                    ]
-                                  : [
-                                        { value: '1st Year 6th Month', label: '1st Year 6th Month Supervision' },
-                                        { value: '2nd Year 6th Month', label: '2nd Year 6th Month Supervision' },
-                                    ]
-                        }
-                    />
-                    <Textarea
-                        label="Notes / details"
-                        value={scheduleNotes}
-                        onChange={(e) => setScheduleNotes(e.currentTarget.value)}
-                        minRows={3}
-                    />
-                    <Group justify="flex-end">
-                        <Button variant="default" onClick={() => setScheduleModalOpen(false)} disabled={submittingSchedule}>
-                            Cancel
-                        </Button>
-                        <Button color="brandGreen.6" onClick={submitSchedule} loading={submittingSchedule} disabled={submittingSchedule}>
-                            {submittingSchedule ? 'Saving...' : 'Save'}
-                        </Button>
-                    </Group>
-                </Stack>
-            </Modal>
+                formType={scheduleType}
+                staffOptions={staffOptions}
+                staffLoading={staffLoading}
+            />
 
             <Modal
                 opened={uploadModalOpen}

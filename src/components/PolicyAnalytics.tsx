@@ -155,7 +155,7 @@ export const PolicyAnalytics = () => {
       <Paper p={{ base: 'md', md: 'xl' }} radius="xl" withBorder>
         <Stack gap="md">
           <TextInput
-            placeholder="Search staff by name, email, or ILCCS..."
+            placeholder="Search staff by name, email, or staff number..."
             leftSection={<Search size={16} />}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.currentTarget.value)}

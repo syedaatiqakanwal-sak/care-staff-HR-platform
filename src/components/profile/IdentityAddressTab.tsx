@@ -396,7 +396,7 @@ export const IdentityAddressTab = ({ profile, isEditing }: IdentityAddressTabPro
                         <Textarea
                             label="Current Full Address"
                             value={currentResidencyText}
-                            placeholder="No address on file — add one in Address History below."
+                            placeholder="No address on file. Add one in Address History below."
                             minRows={3}
                             readOnly
                             variant="filled"

@@ -290,14 +290,21 @@ export class ReferencesService {
         if (!reference) {
             throw new NotFoundException('Reference not found');
         }
+        const submissionData = reference.submissionData;
+        const hasSubmissionData =
+            !!submissionData &&
+            typeof submissionData === 'object' &&
+            !Array.isArray(submissionData) &&
+            Object.keys(submissionData as object).length > 0;
         const isSubmitted =
             reference.status === ReferenceStatus.SUBMITTED ||
             reference.status === ReferenceStatus.COMPLETED ||
-            !!reference.submittedAt;
+            !!reference.submittedAt ||
+            hasSubmissionData;
         const cleanReason = (reason || '').replace(/\s+/g, ' ').trim().slice(0, 1000);
-        if (isSubmitted && !cleanReason) {
+        if (isSubmitted && cleanReason.length < 10) {
             throw new BadRequestException(
-                'A reason for deletion is required to delete a submitted reference.',
+                'A reason for deletion (at least 10 characters) is required to delete a submitted reference.',
             );
         }
         const stored = (reference.uploadedFilePath || '').trim();

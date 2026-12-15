@@ -212,6 +212,12 @@ export class DocumentsController {
     return this.documentsService.getDbsAnalytics();
   }
 
+  @Get('dbs/analytics/missing')
+  @Roles(...MANAGEMENT_ROLES)
+  async getMissingDbsStaff() {
+    return this.documentsService.getMissingDbsStaff();
+  }
+
   @Get('dbs/analytics/all')
   @Roles(...MANAGEMENT_ROLES)
   async getAllDbsRecords(

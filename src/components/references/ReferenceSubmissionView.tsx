@@ -39,7 +39,7 @@ const PROFESSIONAL_CRITERIA_A = [
   'Motivation, Commitment and Attitude to Work',
   'Learning and Development Interests',
   'Team Working Ability',
-  'Lone Working — Ability to Work on Own Initiative',
+  'Lone Working Ability to Work on Own Initiative',
 ];
 
 const PROFESSIONAL_CRITERIA_B = [
@@ -222,11 +222,14 @@ function CriteriaGrid({
           <Table.Tbody>
             {criteria.map((criterion) => {
               // Support legacy criterion keys saved before Title Case normalisation
+              const normalizeCriterion = (value: string) =>
+                value.replace(/\s*[—–]\s*/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
               const stored =
                 ratings[criterion] ??
                 ratings[criterion.replace(/ — /g, '. ').replace(/Interests$/i, 'interest')] ??
+                ratings['Lone Working — Ability to Work on Own Initiative'] ??
                 Object.entries(ratings).find(
-                  ([key]) => key.trim().toLowerCase() === criterion.trim().toLowerCase(),
+                  ([key]) => normalizeCriterion(key) === normalizeCriterion(criterion),
                 )?.[1];
               const answered = !isBlank(stored);
               const known = options.some((option) => ratingsMatch(stored, option));
@@ -297,7 +300,12 @@ export function ReferenceSubmissionView({
   const currentCriteria = isPersonal
     ? PERSONAL_CRITERIA
     : [...PROFESSIONAL_CRITERIA_A, ...PROFESSIONAL_CRITERIA_B];
-  const extraRatings = Object.keys(ratings).filter((key) => !currentCriteria.includes(key));
+  const normalizeCriterionKey = (value: string) =>
+    value.replace(/\s*[—–]\s*/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const currentCriteriaNormalized = new Set(currentCriteria.map(normalizeCriterionKey));
+  const extraRatings = Object.keys(ratings).filter(
+    (key) => !currentCriteriaNormalized.has(normalizeCriterionKey(key)),
+  );
 
   const missing: string[] = [];
   const mark = (label: string, value: unknown) => {
@@ -490,7 +498,7 @@ export function ReferenceSubmissionView({
                 : "Please advise on the following aspects of the Candidate's Employment (where applicable) by ticking the relevant box to indicate the level in each category - please add any comments you feel appropriate."}
             </Text>
             <CriteriaGrid
-              title="Criteria: Select the circle that best matches the candidate's performance."
+              title="Select the circle that best matches the candidate's performance."
               criteria={isPersonal ? PERSONAL_CRITERIA : PROFESSIONAL_CRITERIA_A}
               ratings={ratings}
               options={isPersonal ? PERSONAL_RATINGS : PROFESSIONAL_RATINGS_A}
@@ -499,7 +507,7 @@ export function ReferenceSubmissionView({
             {!isPersonal && (
               <Box mt="md">
                 <CriteriaGrid
-                  title="Criteria: Select the circle that best matches the candidate's performance."
+                  title="Select the circle that best matches the candidate's performance."
                   criteria={PROFESSIONAL_CRITERIA_B}
                   ratings={ratings}
                   options={PROFESSIONAL_RATINGS_B}
@@ -536,7 +544,7 @@ export function ReferenceSubmissionView({
                   color={theme.accent}
                 />
                 <YesNoAnswer
-                  label="Did you find the Candidate to be reliable/trustworthy in carrying out their duties?"
+                  label="Did you find the candidate to be reliable/trustworthy in carrying out their duties?"
                   value={data.reliableTrustworthy}
                   color={theme.accent}
                 />
@@ -546,7 +554,7 @@ export function ReferenceSubmissionView({
                   color={theme.accent}
                 />
                 <YesNoAnswer
-                  label="Do you think the Candidate is a suitable person to undertake this post?"
+                  label="Do you think the candidate is a suitable person to undertake this post?"
                   value={data.suitableForPost}
                   color={theme.accent}
                 />

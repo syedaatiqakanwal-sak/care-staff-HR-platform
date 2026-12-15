@@ -7,6 +7,12 @@ import axios from 'axios';
 import { useParams } from 'react-router-dom';
 import { ReferenceSubmissionView } from '../references/ReferenceSubmissionView';
 import { AppConfirmModal } from '../AppConfirmModal';
+import {
+    CompanyEmailConfirm,
+    DeleteSubmittedReferenceModal,
+    ReferenceFlagBadges,
+    isCompanyEmail,
+} from '../references/refereeChecks';
 
 interface ReferencesTabProps {
     isEditing: boolean;
@@ -52,6 +58,8 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
     const [uploadRefereeEmail, setUploadRefereeEmail] = useState('');
     const [uploadFile, setUploadFile] = useState<File | null>(null);
     const [confirmDeleteRefId, setConfirmDeleteRefId] = useState<string | null>(null);
+    const [companyEmailConfirmed, setCompanyEmailConfirmed] = useState(false);
+    const [deletingReference, setDeletingReference] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [uploadedReferences, setUploadedReferences] = useState<any[]>([]);
     const uploadFileRef = useRef<HTMLInputElement>(null);
@@ -123,19 +131,55 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
         setConfirmDeleteRefId(refId);
     };
 
-    const confirmDeleteReference = async () => {
+    const refToDelete = confirmDeleteRefId
+        ? [...savedReferences, ...receivedReferences, ...uploadedReferences].find((r: any) => r.id === confirmDeleteRefId)
+        : null;
+    const refToDeleteIsSubmitted = (() => {
+        if (!refToDelete) return false;
+        const status = String(refToDelete.status || '').trim().toLowerCase();
+        const hasSubmissionData =
+            !!refToDelete.submissionData &&
+            typeof refToDelete.submissionData === 'object' &&
+            Object.keys(refToDelete.submissionData).length > 0;
+        return status === 'submitted' || status === 'completed' || !!refToDelete.submittedAt || hasSubmissionData;
+    })();
+
+    const confirmDeleteReference = async (reason?: string) => {
         const refId = confirmDeleteRefId;
         if (!refId) return;
-        setConfirmDeleteRefId(null);
+        const cleanReason = String(reason || '').replace(/\s+/g, ' ').trim();
+        if (refToDeleteIsSubmitted && cleanReason.length < 10) {
+            notifications.show({
+                title: 'Reason required',
+                message: 'Enter at least 10 characters explaining why this submitted reference is being deleted.',
+                color: 'red',
+            });
+            return;
+        }
+        setDeletingReference(true);
         try {
             const token = localStorage.getItem('token');
             await axios.delete(`/api/v1/references/${refId}`, {
-                headers: { Authorization: `Bearer ${token}` }
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                ...(cleanReason
+                    ? { data: { reason: cleanReason }, params: { reason: cleanReason } }
+                    : {}),
             });
+            setConfirmDeleteRefId(null);
             notifications.show({ title: 'Deleted', message: 'Reference removed.', color: 'blue' });
             fetchSavedReferences();
-        } catch (error) {
-            notifications.show({ title: 'Error', message: 'Delete failed.', color: 'red' });
+        } catch (error: any) {
+            const message = error?.response?.data?.message;
+            notifications.show({
+                title: 'Error',
+                message: Array.isArray(message) ? message.join(' ') : message || 'Delete failed.',
+                color: 'red',
+            });
+        } finally {
+            setDeletingReference(false);
         }
     };
 
@@ -153,7 +197,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
     };
 
     const formatReceivedDate = (dateStr: string | null | undefined) => {
-        if (!dateStr) return '—';
+        if (!dateStr) return '';
         return new Date(dateStr).toLocaleDateString('en-GB', {
             day: '2-digit',
             month: 'short',
@@ -509,6 +553,11 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                     <Text size="sm" fw={800} c="white" mb="xs" lineClamp={1}>
                                         {ref.name}
                                     </Text>
+                                    {(ref.isSelfReference || ref.isCompanyEmail) && (
+                                        <Box mb="xs">
+                                            <ReferenceFlagBadges reference={ref} />
+                                        </Box>
+                                    )}
 
                                     {/* Details */}
                                     <Stack gap="xs" mb="sm">
@@ -539,7 +588,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                         <Group gap={4}>
                                             <Calendar size={14} color="rgba(255,255,255,0.8)" />
                                             <Text size="xs" c="white" opacity={0.8}>
-                                                {ref.createdAt ? new Date(ref.createdAt).toLocaleDateString() : 'N/A'}
+                                                {ref.createdAt ? new Date(ref.createdAt).toLocaleDateString('en-GB') : 'N/A'}
                                             </Text>
                                         </Group>
                                     </Stack>
@@ -688,6 +737,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                                     <Text fw={700} size="sm" style={{ color: '#1A1D21' }}>
                                                         {ref.refereeName || ref.referee_name || ref.name || 'Referee'}
                                                     </Text>
+                                                    <ReferenceFlagBadges reference={ref} />
                                                     <Badge
                                                         size="xs"
                                                         variant="light"
@@ -798,6 +848,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                                     <Text fw={700} size="sm" style={{ color: '#1A1D21' }}>
                                                         {ref.name || ref.refereeName || 'Reference'}
                                                     </Text>
+                                                    <ReferenceFlagBadges reference={ref} />
                                                     <Badge
                                                         size="xs"
                                                         variant="light"
@@ -954,7 +1005,15 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                         placeholder="referee@example.com"
                         required
                         value={referenceFormData.email}
-                        onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}
+                        onChange={(e) => {
+                            setReferenceFormData({ ...referenceFormData, email: e.target.value });
+                            setCompanyEmailConfirmed(false);
+                        }}
+                    />
+                    <CompanyEmailConfirm
+                        email={referenceFormData.email}
+                        checked={companyEmailConfirmed}
+                        onChange={setCompanyEmailConfirmed}
                     />
                     <TextInput
                         label="Phone"
@@ -1012,6 +1071,15 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                     return;
                                 }
 
+                                if (isCompanyEmail(referenceFormData.email) && !companyEmailConfirmed) {
+                                    notifications.show({
+                                        title: 'Confirmation needed',
+                                        message: 'Please confirm that this referee is independent of the company.',
+                                        color: 'orange',
+                                    });
+                                    return;
+                                }
+
                                 setSendingReference(true);
                                 try {
                                     const token = localStorage.getItem('token');
@@ -1032,6 +1100,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                             relationship: referenceFormData.relationship || undefined,
                                             yearsKnown: referenceFormData.yearsKnown || undefined,
                                             message: referenceFormData.message || undefined,
+                                            companyEmailConfirmed: companyEmailConfirmed || undefined,
                                         },
                                         {
                                             headers: { Authorization: `Bearer ${token}` },
@@ -1047,6 +1116,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                         });
                                         setReferenceFormModalOpen(false);
                                         setReferenceType(null);
+                                        setCompanyEmailConfirmed(false);
                                         setReferenceFormData({
                                             name: '',
                                             email: '',
@@ -1088,7 +1158,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                 title={
                     <Title order={3} style={{ color: '#1A1D21' }}>
                         {selectedReceivedRef?.referenceType === 'personal'
-                            ? 'Character Reference Request Form'
+                            ? 'Reference Request Form'
                             : 'Reference Form'}
                     </Title>
                 }
@@ -1358,8 +1428,17 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                 )}
             </Modal>
 
+            <DeleteSubmittedReferenceModal
+                opened={!!confirmDeleteRefId && refToDeleteIsSubmitted}
+                loading={deletingReference}
+                description={`You are about to delete the submitted reference${refToDelete?.name ? ` from ${refToDelete.name}` : ''}.`}
+                onCancel={() => setConfirmDeleteRefId(null)}
+                onConfirm={(reason) => confirmDeleteReference(reason)}
+            />
+
             <AppConfirmModal
-                opened={!!confirmDeleteRefId}
+                opened={!!confirmDeleteRefId && !refToDeleteIsSubmitted}
+                loading={deletingReference}
                 options={{
                     title: 'Remove reference',
                     message: 'Are you sure you want to remove this reference?',
@@ -1367,7 +1446,10 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                     confirmColor: 'red',
                 }}
                 onCancel={() => setConfirmDeleteRefId(null)}
-                onConfirm={confirmDeleteReference}
+                onConfirm={() => {
+                    if (refToDeleteIsSubmitted) return;
+                    confirmDeleteReference();
+                }}
             />
         </Stack>
     );

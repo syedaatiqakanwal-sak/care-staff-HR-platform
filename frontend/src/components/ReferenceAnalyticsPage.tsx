@@ -37,7 +37,11 @@ import { notifications } from '@mantine/notifications';
 import { ReferenceSubmissionView } from './references/ReferenceSubmissionView';
 import { AppConfirmModal } from './AppConfirmModal';
 import { SortableTh, compareSortValues, nextSortState } from './SortableTh';
-import { DeleteSubmittedReferenceModal, ReferenceFlagBadges } from './references/refereeChecks';
+import {
+    DeleteSubmittedReferenceModal,
+    MIN_DELETE_REASON_LENGTH,
+    ReferenceFlagBadges,
+} from './references/refereeChecks';
 
 interface Reference {
     id: string;
@@ -383,19 +387,37 @@ export const ReferenceAnalyticsPage = () => {
     };
 
     const isSubmittedReference = (ref: Reference) => {
-        const status = String(ref.status || '').toLowerCase();
-        return status === 'submitted' || status === 'completed' || !!ref.submittedAt;
+        const status = String(ref.status || '').trim().toLowerCase();
+        const hasSubmissionData =
+            !!ref.submissionData &&
+            typeof ref.submissionData === 'object' &&
+            Object.keys(ref.submissionData).length > 0;
+        return status === 'submitted' || status === 'completed' || !!ref.submittedAt || hasSubmissionData;
     };
 
     const confirmDeleteReference = async (reason?: string) => {
         const ref = confirmDeleteRef;
         if (!ref) return;
+        const cleanReason = String(reason || '').replace(/\s+/g, ' ').trim();
+        if (isSubmittedReference(ref) && cleanReason.length < MIN_DELETE_REASON_LENGTH) {
+            notifications.show({
+                title: 'Reason required',
+                message: `Enter at least ${MIN_DELETE_REASON_LENGTH} characters explaining why this submitted reference is being deleted.`,
+                color: 'red',
+            });
+            return;
+        }
         try {
             setDeletingId(ref.id);
             const token = localStorage.getItem('token');
             await axios.delete(`/api/v1/references/${ref.id}`, {
-                headers: { Authorization: `Bearer ${token}` },
-                ...(reason ? { data: { reason } } : {}),
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                },
+                ...(cleanReason
+                    ? { data: { reason: cleanReason }, params: { reason: cleanReason } }
+                    : {}),
             });
             notifications.show({
                 title: 'Reference deleted',
@@ -745,7 +767,13 @@ export const ReferenceAnalyticsPage = () => {
                                                             </Tooltip>
                                                         </Group>
                                                     )}
-                                                    <Tooltip label="Delete reference">
+                                                    <Tooltip
+                                                        label={
+                                                            isSubmittedReference(ref)
+                                                                ? 'Delete submitted reference (reason required)'
+                                                                : 'Delete reference'
+                                                        }
+                                                    >
                                                         <ActionIcon
                                                             variant="light"
                                                             color="red"
@@ -847,7 +875,10 @@ export const ReferenceAnalyticsPage = () => {
                 onCancel={() => {
                     if (!deletingId) setConfirmDeleteRef(null);
                 }}
-                onConfirm={() => confirmDeleteReference()}
+                onConfirm={() => {
+                    if (confirmDeleteRef && isSubmittedReference(confirmDeleteRef)) return;
+                    confirmDeleteReference();
+                }}
             />
         </Container>
     );

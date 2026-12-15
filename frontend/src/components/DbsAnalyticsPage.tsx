@@ -17,6 +17,7 @@ interface DbsAnalytics {
     expiringIn90Days: number;
     expired: number;
     noRenewalDate: number;
+    missingDbs: number;
 }
 
 interface DbsRecord {
@@ -33,16 +34,113 @@ interface DbsRecord {
     enrolledDate: string | null;
 }
 
+interface MissingDbsStaff {
+    staffId: string;
+    userId: string | null;
+    staffName: string;
+    lcaNumber: string | null;
+}
+
 const RECORDS_PAGE_SIZE = 100;
 
 const DbsAnalyticsPage = () => {
     const [analytics, setAnalytics] = useState<DbsAnalytics | null>(null);
     const [records, setRecords] = useState<DbsRecord[]>([]);
+    const [missingStaff, setMissingStaff] = useState<MissingDbsStaff[]>([]);
     const [recordsPage, setRecordsPage] = useState(1);
     const [recordsTotalPages, setRecordsTotalPages] = useState(1);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
+
+    const fetchAllStaffPages = async (headers: { Authorization: string }) => {
+        const limit = 200;
+        const first = await axios.get('/api/v1/staff', { headers, params: { page: 1, limit } });
+        const payload = first.data;
+        const isPaginated = payload && typeof payload === 'object' && Array.isArray(payload.data);
+        let rows: any[] = isPaginated ? payload.data : Array.isArray(payload) ? payload : [];
+        const totalPages = isPaginated ? Number(payload.meta?.totalPages) || 1 : 1;
+        if (isPaginated && totalPages > 1) {
+            const rest = await Promise.all(
+                Array.from({ length: totalPages - 1 }, (_, i) =>
+                    axios
+                        .get('/api/v1/staff', { headers, params: { page: i + 2, limit } })
+                        .then((r) => (Array.isArray(r.data?.data) ? r.data.data : [])),
+                ),
+            );
+            rest.forEach((batch) => {
+                rows = rows.concat(batch);
+            });
+        }
+        return rows;
+    };
+
+    const resolveMissingDbsStaff = async (
+        headers: { Authorization: string },
+        dbsRecords: DbsRecord[],
+    ): Promise<MissingDbsStaff[]> => {
+        try {
+            const missingRes = await axios.get('/api/v1/documents/dbs/analytics/missing', { headers });
+            if (Array.isArray(missingRes.data)) return missingRes.data;
+        } catch {
+            // Older API builds omit this route — derive the list from staff + DBS records.
+        }
+
+        const staffRows = await fetchAllStaffPages(headers);
+        const withDbs = new Set(dbsRecords.map((r) => r.staffId).filter(Boolean));
+        // Also collect every DBS staffId across pages when the current page is incomplete.
+        try {
+            const allDbsRes = await axios.get('/api/v1/documents/dbs/analytics/all', {
+                headers,
+                params: { page: 1, limit: 200 },
+            });
+            const allPayload = allDbsRes.data;
+            const allRows: DbsRecord[] = Array.isArray(allPayload?.data)
+                ? allPayload.data
+                : Array.isArray(allPayload)
+                  ? allPayload
+                  : dbsRecords;
+            allRows.forEach((r) => {
+                if (r.staffId) withDbs.add(r.staffId);
+            });
+            const totalPages = Math.max(1, Number(allPayload?.meta?.totalPages) || 1);
+            if (totalPages > 1) {
+                const extra = await Promise.all(
+                    Array.from({ length: totalPages - 1 }, (_, i) =>
+                        axios
+                            .get('/api/v1/documents/dbs/analytics/all', {
+                                headers,
+                                params: { page: i + 2, limit: 200 },
+                            })
+                            .then((r) => (Array.isArray(r.data?.data) ? r.data.data : [])),
+                    ),
+                );
+                extra.flat().forEach((r: DbsRecord) => {
+                    if (r.staffId) withDbs.add(r.staffId);
+                });
+            }
+        } catch {
+            // Keep whatever staffIds we already have from the visible page.
+        }
+
+        return staffRows
+            .filter((p) => {
+                const role = p?.user?.role;
+                const isStaffRole = !role || role === 'STAFF';
+                const status = (p?.employmentStatus || 'ACTIVE').toString().toUpperCase();
+                const isActive = status === 'ACTIVE';
+                const hasProfileId = Boolean(p?.id);
+                const missingDbs = hasProfileId && !withDbs.has(p.id);
+                return isStaffRole && isActive && missingDbs;
+            })
+            .map((p) => ({
+                staffId: p.id as string,
+                userId: (p.user?.id as string) || null,
+                staffName: `${p.firstName || ''} ${p.lastName || ''}`.trim() || 'Unknown',
+                lcaNumber: (p.lcaNumber || p.ilccsNumber || null) as string | null,
+            }))
+            .sort((a, b) => a.staffName.localeCompare(b.staffName, 'en-GB'));
+    };
 
     const fetchData = useCallback(async (page = 1) => {
         setLoading(true);
@@ -57,16 +155,30 @@ const DbsAnalyticsPage = () => {
                     params: { page, limit: RECORDS_PAGE_SIZE },
                 }),
             ]);
-            setAnalytics(analyticsRes.data);
+
             // Backend returns { data, meta } for paginated records; tolerate a legacy bare array too.
             const payload = recordsRes.data;
+            let pageRecords: DbsRecord[] = [];
             if (payload && Array.isArray(payload.data)) {
-                setRecords(payload.data);
+                pageRecords = payload.data;
                 setRecordsTotalPages(Math.max(1, Number(payload.meta?.totalPages) || 1));
             } else {
-                setRecords(Array.isArray(payload) ? payload : []);
+                pageRecords = Array.isArray(payload) ? payload : [];
                 setRecordsTotalPages(1);
             }
+            setRecords(pageRecords);
+
+            const missing = await resolveMissingDbsStaff(headers, pageRecords);
+            setMissingStaff(missing);
+
+            const analyticsData = analyticsRes.data || {};
+            setAnalytics({
+                ...analyticsData,
+                missingDbs:
+                    typeof analyticsData.missingDbs === 'number'
+                        ? analyticsData.missingDbs
+                        : missing.length,
+            });
             setRecordsPage(page);
         } catch {
             setError('Failed to load DBS analytics data.');
@@ -203,6 +315,25 @@ const DbsAnalyticsPage = () => {
                             </Box>
                         </Group>
                     </Card>
+                    <Card
+                        withBorder
+                        p="md"
+                        radius="md"
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => {
+                            document.getElementById('missing-dbs-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                    >
+                        <Group>
+                            <AlertTriangle size={24} color="#c62828" />
+                            <Box>
+                                <Text size="xs" c="dimmed">Missing DBS</Text>
+                                <Title order={3} c="red">
+                                    {analytics.missingDbs ?? missingStaff.length}
+                                </Title>
+                            </Box>
+                        </Group>
+                    </Card>
                 </SimpleGrid>
             )}
 
@@ -305,6 +436,44 @@ const DbsAnalyticsPage = () => {
                         />
                     </Group>
                 )}
+            </Paper>
+
+            <Paper withBorder radius="md" p="md" mt="lg" id="missing-dbs-list">
+                <Title order={4} mb="md">Staff Missing DBS</Title>
+                <Table.ScrollContainer minWidth={500}>
+                    <Table striped highlightOnHover>
+                        <Table.Thead>
+                            <Table.Tr>
+                                <Table.Th>Staff Name</Table.Th>
+                                <Table.Th>Staff Number</Table.Th>
+                                <Table.Th>Status</Table.Th>
+                            </Table.Tr>
+                        </Table.Thead>
+                        <Table.Tbody>
+                            {missingStaff.length === 0 ? (
+                                <Table.Tr>
+                                    <Table.Td colSpan={3} ta="center">
+                                        <Text c="dimmed" py="md">
+                                            No active staff are missing a DBS record
+                                        </Text>
+                                    </Table.Td>
+                                </Table.Tr>
+                            ) : (
+                                missingStaff.map((staff) => (
+                                    <Table.Tr key={staff.staffId}>
+                                        <Table.Td fw={500}>{staff.staffName}</Table.Td>
+                                        <Table.Td>{staff.lcaNumber || ''}</Table.Td>
+                                        <Table.Td>
+                                            <Badge color="red" size="sm">
+                                                Missing DBS
+                                            </Badge>
+                                        </Table.Td>
+                                    </Table.Tr>
+                                ))
+                            )}
+                        </Table.Tbody>
+                    </Table>
+                </Table.ScrollContainer>
             </Paper>
         </Container>
     );

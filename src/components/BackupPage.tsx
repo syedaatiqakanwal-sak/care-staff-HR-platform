@@ -40,23 +40,34 @@ import {
 
 function formatBytes(size: string | number | null | undefined): string {
   const n = typeof size === 'string' ? parseInt(size, 10) : Number(size || 0);
-  if (!Number.isFinite(n) || n <= 0) return '—';
+  if (!Number.isFinite(n) || n <= 0) return '';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return '';
   try {
     return new Date(iso).toLocaleString('en-GB', {
       timeZone: 'Europe/London',
-      dateStyle: 'medium',
-      timeStyle: 'short',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
     });
   } catch {
     return iso;
   }
+}
+
+function isBackupStale(createdAt: string | null | undefined): boolean {
+  if (!createdAt) return true;
+  const created = new Date(createdAt).getTime();
+  if (Number.isNaN(created)) return true;
+  return Date.now() - created > 24 * 60 * 60 * 1000;
 }
 
 const typeColor: Record<string, string> = {
@@ -304,7 +315,7 @@ export function BackupPage() {
               Database Backup
             </Title>
             <Text c="dimmed" size="sm">
-              Local PostgreSQL dumps and Cloudflare R2 offsite copies. Admin only.
+              A backup of the database is taken automatically every day.
             </Text>
           </Box>
           <Button
@@ -317,6 +328,14 @@ export function BackupPage() {
             Refresh
           </Button>
         </Group>
+
+        {isBackupStale(lastBackup?.createdAt) && (
+          <Alert color="red" mb="md" radius="md" title="Backup overdue">
+            {lastBackup?.createdAt
+              ? `Last successful backup was at ${formatDate(lastBackup.createdAt)}, which is more than 24 hours ago.`
+              : 'No successful backup has been recorded. Create a backup as soon as possible.'}
+          </Alert>
+        )}
 
         <Tabs defaultValue="overview" color="brandBlue">
           <Tabs.List mb="md">
@@ -346,7 +365,7 @@ export function BackupPage() {
               </Paper>
               <Paper p="md" radius="lg" withBorder>
                 <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
-                  Last Size
+                  SIZE
                 </Text>
                 <Text size="xl" fw={900}>
                   {formatBytes(lastBackup?.sizeBytes)}
@@ -375,7 +394,7 @@ export function BackupPage() {
 
             <Paper p="md" radius="lg" withBorder mb="lg">
               <Group justify="space-between" align="center" wrap="wrap" mb="md">
-                <Text fw={700}>Quick actions</Text>
+                <Text fw={700}>Latest backup</Text>
                 <Button
                   color="brandGreen"
                   leftSection={<HardDrive size={16} />}
@@ -690,7 +709,7 @@ export function BackupPage() {
                             </Table.Td>
                             <Table.Td>
                               <Text size="sm" ff="monospace">
-                                {log.filename || '—'}
+                                {log.filename || ''}
                               </Text>
                               {log.errorMessage && (
                                 <Text size="xs" c="red">
@@ -701,7 +720,7 @@ export function BackupPage() {
                             <Table.Td>{formatBytes(log.sizeBytes)}</Table.Td>
                             <Table.Td>
                               <Text size="xs" ff="monospace">
-                                {log.triggeredBy || '—'}
+                                {log.triggeredBy || ''}
                               </Text>
                             </Table.Td>
                             <Table.Td>

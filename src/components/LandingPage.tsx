@@ -22,8 +22,8 @@ const BRAND_GREEN = '#139639';
 const BRAND_BLUE = '#267FBA';
 const SIGN_IN_GREEN = '#2d7a4f';
 const MINT = '#a8f0c6';
-const HERO_IMAGE = "/build-assets/login-bg.webp";
-const LOGO_SRC = '/build-assets/lca-logo.webp';
+const HERO_IMAGE = "/assets/login-bg.webp";
+const LOGO_SRC = '/assets/lca-logo.webp';
 
 const ease = 'easeInOut' as const;
 
@@ -44,44 +44,29 @@ function loginErrorMessage(error: unknown): string {
     return 'Login failed. Please check your email and password.';
 }
 
-function DeveloperBadge({ light = true }: { light?: boolean }) {
+function PoweredByBadge({ light = true }: { light?: boolean }) {
     return (
-        <Group gap={4}>
-            <Text size="xs" c={light ? 'rgba(255,255,255,0.92)' : BRAND_GREEN} fw={600}>
-                Developer
-            </Text>
-            <Anchor
-                href="https://pk.linkedin.com/in/syeda-atiqa-kanwal-838490390?trk=people-guest_people_search-card"
-                target="_blank"
-                style={{ display: 'inline-flex', alignItems: 'center' }}
-                aria-label="LinkedIn profile"
-            >
-                <Box
-                    style={{
-                        width: 16,
-                        height: 16,
-                        backgroundColor: '#0A66C2',
-                        borderRadius: 3,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        lineHeight: 1,
-                    }}
+        <Anchor
+            href="https://zeviqai.co.uk/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Powered by ZevIQ Ai"
+            style={{ textDecoration: 'none' }}
+        >
+            <Text size="xs" component="span" style={{ letterSpacing: '0.01em' }}>
+                <Text
+                    span
+                    size="xs"
+                    fw={500}
+                    c={light ? 'rgba(255,255,255,0.75)' : '#94a3b8'}
                 >
-                    <Text
-                        size="xs"
-                        fw={900}
-                        c="white"
-                        style={{
-                            fontFamily: 'Inter, system-ui, sans-serif',
-                            fontSize: 9,
-                        }}
-                    >
-                        in
-                    </Text>
-                </Box>
-            </Anchor>
-        </Group>
+                    Powered by{' '}
+                </Text>
+                <Text span size="xs" fw={700} c="#E91E8C">
+                    ZevIQ Ai
+                </Text>
+            </Text>
+        </Anchor>
     );
 }
 
@@ -102,9 +87,20 @@ function FooterBar() {
         >
             <Group justify="space-between" gap={10} wrap="wrap">
                 <Text size="xs" c="rgba(255,255,255,0.92)">
-                    © 2026 Lets Care All Ltd. All rights reserved.
+                    <Anchor
+                        href="https://pk.linkedin.com/in/syeda-atiqa-kanwal-838490390"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        c="white"
+                        fw={700}
+                        underline="never"
+                        style={{ fontSize: 'inherit' }}
+                    >
+                        SAK
+                    </Anchor>
+                    {' '}© 2026 Lets Care All Ltd. All rights reserved.
                 </Text>
-                <DeveloperBadge />
+                <PoweredByBadge />
             </Group>
         </Box>
     );

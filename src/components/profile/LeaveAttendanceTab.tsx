@@ -303,7 +303,7 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
           >
             <NumberInput
               label="Annual allowance"
-              description="HR only — days entitled this year"
+              description="HR only: days entitled this year"
               value={allowanceEdit}
               onChange={setAllowanceEdit}
               min={0}
@@ -351,7 +351,7 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                   <Table.Tr key={row.id}>
                     <Table.Td>
                       <Text size="sm" fw={600}>
-                        {row.staffName || '—'}
+                        {row.staffName || ''}
                       </Text>
                     </Table.Td>
                     <Table.Td>
@@ -361,7 +361,7 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                     </Table.Td>
                     <Table.Td>
                       <Text size="sm">
-                        {new Date(row.startDate).toLocaleDateString('en-GB')} –{' '}
+                        {new Date(row.startDate).toLocaleDateString('en-GB')} to{' '}
                         {new Date(row.endDate).toLocaleDateString('en-GB')}
                       </Text>
                     </Table.Td>
@@ -372,7 +372,7 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                     </Table.Td>
                     <Table.Td maw={220}>
                       <Text size="sm" lineClamp={2}>
-                        {row.reason || '—'}
+                        {row.reason || ''}
                       </Text>
                     </Table.Td>
                     <Table.Td>
@@ -607,7 +607,7 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                         </Table.Td>
                         <Table.Td>
                           <Text size="sm">
-                            {new Date(row.startDate).toLocaleDateString('en-GB')} –{' '}
+                            {new Date(row.startDate).toLocaleDateString('en-GB')} to{' '}
                             {new Date(row.endDate).toLocaleDateString('en-GB')}
                           </Text>
                         </Table.Td>
@@ -618,12 +618,23 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                         </Table.Td>
                         <Table.Td>
                           <Badge color={leaveStatusColor[row.status] || 'gray'} variant="light">
-                            {row.status}
+                            {row.status === 'REQUESTED'
+                              ? 'Requested'
+                              : row.status === 'APPROVED'
+                                ? 'Approved'
+                                : row.status === 'REJECTED'
+                                  ? 'Rejected'
+                                  : row.status === 'CANCELLED'
+                                    ? 'Cancelled'
+                                    : String(row.status || '')
+                                        .replace(/_/g, ' ')
+                                        .toLowerCase()
+                                        .replace(/\b\w/g, (c) => c.toUpperCase())}
                           </Badge>
                         </Table.Td>
                         <Table.Td maw={260}>
                           <Text size="sm" lineClamp={2}>
-                            {row.reason || '—'}
+                            {row.reason || ''}
                           </Text>
                         </Table.Td>
                       </Table.Tr>
@@ -679,7 +690,16 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                             }
                             size="sm"
                           >
-                            {row.status}
+                            {row.status === 'PRESENT'
+                              ? 'Present'
+                              : row.status === 'ABSENT'
+                                ? 'Absent'
+                                : row.status === 'LATE'
+                                  ? 'Late'
+                                  : String(row.status || '')
+                                      .replace(/_/g, ' ')
+                                      .toLowerCase()
+                                      .replace(/\b\w/g, (c) => c.toUpperCase())}
                           </Badge>
                         </Table.Td>
                         <Table.Td>
@@ -687,7 +707,7 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                         </Table.Td>
                         <Table.Td maw={280}>
                           <Text size="sm" lineClamp={2}>
-                            {row.notes || '—'}
+                            {row.notes || ''}
                           </Text>
                         </Table.Td>
                       </Table.Tr>

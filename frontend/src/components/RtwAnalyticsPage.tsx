@@ -23,6 +23,7 @@ interface RtwAnalytics {
 
 interface RtwRecord {
     id: string;
+    recordKind?: 'current' | 'history' | string;
     staffName: string;
     isUkNational: boolean;
     isEeaNational: boolean;
@@ -35,6 +36,7 @@ interface RtwRecord {
     rightToWorkCheckCompleted: boolean;
     rightToWorkCheckDate: string | null;
     rightToWorkCheckExpiryDate: string | null;
+    archivedAt?: string | null;
 }
 
 const RtwAnalyticsPage = () => {
@@ -43,6 +45,28 @@ const RtwAnalyticsPage = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [statusFilter, setStatusFilter] = useState<string | null>(null);
+
+    const fetchAllStaffPages = async (headers: { Authorization: string }) => {
+        const limit = 200;
+        const first = await axios.get('/api/v1/staff', { headers, params: { page: 1, limit } });
+        const payload = first.data;
+        const isPaginated = payload && typeof payload === 'object' && Array.isArray(payload.data);
+        let rows: any[] = isPaginated ? payload.data : Array.isArray(payload) ? payload : [];
+        const totalPages = isPaginated ? Number(payload.meta?.totalPages) || 1 : 1;
+        if (isPaginated && totalPages > 1) {
+            const rest = await Promise.all(
+                Array.from({ length: totalPages - 1 }, (_, i) =>
+                    axios
+                        .get('/api/v1/staff', { headers, params: { page: i + 2, limit } })
+                        .then((r) => (Array.isArray(r.data?.data) ? r.data.data : [])),
+                ),
+            );
+            rest.forEach((batch) => {
+                rows = rows.concat(batch);
+            });
+        }
+        return rows;
+    };
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -55,7 +79,67 @@ const RtwAnalyticsPage = () => {
                 axios.get('/api/v1/reports/hr/rtw-analytics/all', { headers }),
             ]);
             setAnalytics(analyticsRes.data);
-            setRecords(recordsRes.data || []);
+
+            const currentRows: RtwRecord[] = Array.isArray(recordsRes.data)
+                ? recordsRes.data.map((r: RtwRecord) => ({
+                      ...r,
+                      recordKind: r.recordKind || 'current',
+                  }))
+                : [];
+
+            // If the API already returns history rows, keep them.
+            const alreadyHasHistory = currentRows.some((r) => r.recordKind === 'history');
+            if (alreadyHasHistory) {
+                setRecords(currentRows);
+                return;
+            }
+
+            // Older API builds only return the current RTW per staff — pull archived
+            // checks from each staff member's rtw-history endpoint and append them.
+            let historyRows: RtwRecord[] = [];
+            try {
+                const staffRows = await fetchAllStaffPages(headers);
+                const historyResults = await Promise.all(
+                    staffRows
+                        .map((p) => ({
+                            userId: p?.user?.id as string | undefined,
+                            staffName: `${p?.firstName || ''} ${p?.lastName || ''}`.trim() || 'Unknown',
+                        }))
+                        .filter((s) => !!s.userId)
+                        .map(async (s) => {
+                            try {
+                                const res = await axios.get(`/api/v1/staff/${s.userId}/rtw-history`, {
+                                    headers,
+                                });
+                                const items = Array.isArray(res.data?.items) ? res.data.items : [];
+                                return items.map((item: any): RtwRecord => ({
+                                    id: item.id,
+                                    recordKind: 'history',
+                                    staffName: s.staffName,
+                                    isUkNational: !!item.isUkNational,
+                                    isEeaNational: !!item.isEeaNational,
+                                    visaType: item.visaType ?? null,
+                                    visaOrBrpNumber: item.visaOrBrpNumber ?? null,
+                                    visaExpiryDate: item.visaExpiryDate ?? null,
+                                    shareCode: item.shareCode || item.visaOrBrpNumber || null,
+                                    shareCodeGeneratedDate: item.shareCodeGeneratedDate ?? null,
+                                    rightToWorkStatus: null,
+                                    rightToWorkCheckCompleted: !!item.rightToWorkCheckCompleted,
+                                    rightToWorkCheckDate: item.rightToWorkCheckDate ?? null,
+                                    rightToWorkCheckExpiryDate: item.rightToWorkCheckExpiryDate ?? null,
+                                    archivedAt: item.archivedAt ?? null,
+                                }));
+                            } catch {
+                                return [] as RtwRecord[];
+                            }
+                        }),
+                );
+                historyRows = historyResults.flat();
+            } catch {
+                historyRows = [];
+            }
+
+            setRecords([...currentRows, ...historyRows]);
         } catch {
             setError('Failed to load Right to Work analytics data.');
         } finally {
@@ -284,10 +368,18 @@ const RtwAnalyticsPage = () => {
                                 const scStatus = getShareCodeStatus(
                                     record.visaExpiryDate
                                 );
+                                const isPrevious = record.recordKind === 'history';
                                 return (
-                                    <Table.Tr key={record.id}>
+                                    <Table.Tr key={`${record.recordKind || 'current'}-${record.id}`}>
                                         <Table.Td fw={500}>
-                                            {record.staffName}
+                                            <Group gap={6} wrap="nowrap">
+                                                <Text span fw={500}>{record.staffName}</Text>
+                                                {isPrevious && (
+                                                    <Badge color="gray" size="xs" variant="light">
+                                                        Previous
+                                                    </Badge>
+                                                )}
+                                            </Group>
                                         </Table.Td>
                                         <Table.Td>
                                             <Badge

@@ -17,7 +17,6 @@ import { PoliciesPage } from './components/PoliciesPage'
 import { PolicyReportsPage } from './components/PolicyReportsPage'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { useState, useEffect } from 'react'
-import { Linkedin } from 'lucide-react'
 import { Notifications } from '@mantine/notifications'
 import { SidebarProvider, useSidebar } from './contexts/SidebarContext'
 import { limitDateYearInput } from './utils/dateInputLimit'
@@ -130,19 +129,23 @@ const GlobalStyles = () => (
       .mantine-AppShell-main {
         background-color: #F5F5F5 !important;
         box-sizing: border-box !important;
-        height: 100dvh !important;
-        max-height: 100dvh !important;
+        /* Scroll area starts below the fixed 80px header so content can never pass under it */
+        margin-top: 80px !important;
+        height: calc(100dvh - 80px) !important;
+        min-height: 0 !important;
+        max-height: calc(100dvh - 80px) !important;
         overflow-x: hidden !important;
         overflow-y: auto !important;
         overscroll-behavior: contain;
         display: block !important;
-        padding-top: calc(80px + 0.75rem) !important;
-        padding-bottom: 2.25rem !important;
+        padding-top: 0.75rem !important;
+        padding-bottom: 2.75rem !important;
       }
 
-      /* Compliance dashboard: lock to viewport, no vertical scroll */
+      /* Compliance dashboard: lock to viewport, no vertical scroll; reserve badge space */
       .mantine-AppShell-root[data-dashboard-fit="true"] .mantine-AppShell-main {
         overflow-y: hidden !important;
+        padding-bottom: 2.75rem !important;
       }
 
       .mantine-AppShell-root[data-dashboard-fit="true"] .page-wrapper-fit {
@@ -150,6 +153,8 @@ const GlobalStyles = () => (
         min-height: 0;
         max-height: 100%;
         overflow: hidden;
+        box-sizing: border-box;
+        padding-bottom: 0.25rem;
       }
 
       /* No full footer bar anywhere in the app shell — badge only */
@@ -163,52 +168,47 @@ const GlobalStyles = () => (
         padding: 0 !important;
       }
 
-      /* Screenshot-2 style: plain Developer + LinkedIn icon (all app pages) */
+      /* Powered by ZevIQ Ai badge (all app pages) — keep fully above viewport edge */
       .dashboard-dev-badge {
         position: fixed;
         right: 20px;
-        bottom: 8px;
+        bottom: max(12px, env(safe-area-inset-bottom, 0px));
         z-index: 130;
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 4px;
         text-decoration: none;
+        font-size: 12px;
+        letter-spacing: 0.01em;
+        line-height: 1.2;
+        padding: 4px 2px;
+        pointer-events: auto;
+      }
+
+      .dashboard-dev-badge .powered-by {
+        color: #94a3b8;
+        font-weight: 500;
+      }
+
+      .dashboard-dev-badge .zeviq-brand {
+        color: #E91E8C;
+        font-weight: 700;
+      }
+
+      .dashboard-dev-badge:hover .powered-by {
         color: #64748b;
       }
 
-      .dashboard-dev-badge:hover {
-        color: #475569;
-      }
-
-      .dashboard-dev-badge .dev-label {
-        font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.01em;
-        color: inherit;
-      }
-
-      .dashboard-dev-badge .dev-linkedin {
-        width: 16px;
-        height: 16px;
-        border-radius: 3px;
-        background: #0A66C2;
-        color: #ffffff;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        line-height: 1;
-      }
-
-      .dashboard-dev-badge .dev-linkedin svg {
-        width: 10px;
-        height: 10px;
+      .dashboard-dev-badge:hover .zeviq-brand {
+        color: #c2185b;
       }
 
       .mantine-AppShell-header {
         position: fixed !important;
         top: 0 !important;
         z-index: 120 !important;
+        /* Opaque equivalent of rgba(19,150,57,0.2) over #F5F5F5 so scrolled content never shows through */
+        background-color: #C8E2CF !important;
       }
 
       .mantine-AppShell-navbar {
@@ -431,7 +431,7 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
         data-dashboard-fit={dashboardFit ? 'true' : undefined}
         styles={{
           header: {
-            background: 'rgba(19, 150, 57, 0.2)',
+            background: '#C8E2CF',
             borderBottom: '1px solid rgba(19, 150, 57, 0.35)',
             boxShadow: '0 4px 15px rgba(19, 150, 57, 0.2)',
           },
@@ -446,8 +446,8 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
             backgroundColor: '#F5F5F5',
             overflowX: 'hidden',
             overflowY: dashboardFit ? 'hidden' : 'auto',
-            paddingTop: 'calc(80px + 0.75rem)',
-            paddingBottom: '2.25rem',
+            paddingTop: '0.75rem',
+            paddingBottom: '2.75rem',
           },
           footer: {
             display: 'none',
@@ -491,15 +491,13 @@ function AppLayoutInner({ children, searchQuery, onSearch }: { children: React.R
 
       <a
         className="dashboard-dev-badge"
-        href="https://pk.linkedin.com/in/syeda-atiqa-kanwal-838490390?trk=people-guest_people_search-card"
+        href="https://zeviqai.co.uk/"
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Developer LinkedIn profile"
+        aria-label="Powered by ZevIQ Ai"
       >
-        <span className="dev-label">Developer</span>
-        <span className="dev-linkedin" aria-hidden="true">
-          <Linkedin size={10} strokeWidth={2.5} color="#ffffff" />
-        </span>
+        <span className="powered-by">Powered by </span>
+        <span className="zeviq-brand">ZevIQ Ai</span>
       </a>
 
       {/* Mobile Drawer */}

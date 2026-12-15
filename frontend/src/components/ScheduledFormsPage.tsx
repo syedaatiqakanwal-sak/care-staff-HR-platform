@@ -99,8 +99,38 @@ const ScheduledFormsPage = () => {
         setLoading(true);
         setError(null);
         try {
-            const res = await api.get('/api/v1/dashboard/scheduled-forms');
-            setSummary(res.data);
+            // Pull schedule rows and the same due totals the main dashboard uses,
+            // so Reviews/Supervisions/Appraisals due never disagree between pages.
+            const [schedRes, hrRes] = await Promise.all([
+                api.get('/api/v1/dashboard/scheduled-forms'),
+                api.get('/api/v1/dashboard/hr-stats').catch(() => null),
+            ]);
+            const sched = schedRes.data as ScheduledFormsSummary;
+            const hr = hrRes?.data as
+                | {
+                      reviewsDue?: number;
+                      appraisalsDue?: number;
+                      supervisionsDue?: number;
+                  }
+                | undefined;
+            if (
+                hr &&
+                typeof hr.reviewsDue === 'number' &&
+                typeof hr.appraisalsDue === 'number' &&
+                typeof hr.supervisionsDue === 'number'
+            ) {
+                setSummary({
+                    ...sched,
+                    counts: {
+                        ...sched.counts,
+                        reviews: hr.reviewsDue,
+                        appraisals: hr.appraisalsDue,
+                        supervisions: hr.supervisionsDue,
+                    },
+                });
+            } else {
+                setSummary(sched);
+            }
         } catch {
             setError('Failed to load scheduled appraisals, reviews and supervisions.');
         } finally {
@@ -199,7 +229,7 @@ const ScheduledFormsPage = () => {
                         <Calendar size={22} color={BRAND_GREEN} />
                         <Box>
                             <Text size="xs" c="dimmed" fw={700} tt="uppercase">
-                                Appraisals
+                                Appraisals due
                             </Text>
                             <Title order={3}>{loading ? '' : summary?.counts.appraisals ?? 0}</Title>
                         </Box>
@@ -210,7 +240,7 @@ const ScheduledFormsPage = () => {
                         <Users size={22} color={BRAND_BLUE} />
                         <Box>
                             <Text size="xs" c="dimmed" fw={700} tt="uppercase">
-                                Supervisions
+                                Supervisions due
                             </Text>
                             <Title order={3}>{loading ? '' : summary?.counts.supervisions ?? 0}</Title>
                         </Box>
@@ -221,7 +251,7 @@ const ScheduledFormsPage = () => {
                         <ClipboardList size={22} color="#64748b" />
                         <Box>
                             <Text size="xs" c="dimmed" fw={700} tt="uppercase">
-                                Reviews
+                                Reviews due
                             </Text>
                             <Title order={3}>{loading ? '' : summary?.counts.reviews ?? 0}</Title>
                         </Box>

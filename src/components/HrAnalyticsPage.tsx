@@ -35,6 +35,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import { employmentStatusLabel } from '../utils/employmentStatus';
 
 const BRAND_GREEN = '#139639';
 const ROWS_PAGE_SIZE = 100;
@@ -160,11 +161,18 @@ function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   };
 }
 
+/** Full pie wedge from centre to outer radius (donut hole is a separate white circle). */
 function describeArc(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
-  const start = polarToCartesian(cx, cy, r, endAngle);
-  const end = polarToCartesian(cx, cy, r, startAngle);
-  const largeArc = endAngle - startAngle <= 180 ? '0' : '1';
-  return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y}`;
+  const start = polarToCartesian(cx, cy, r, startAngle);
+  const end = polarToCartesian(cx, cy, r, endAngle);
+  const sweep = Math.max(0, endAngle - startAngle);
+  if (sweep <= 0) return '';
+  // Full circle cannot be a single arc with identical endpoints — use a circle path.
+  if (sweep >= 359.99) {
+    return `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx} ${cy + r} A ${r} ${r} 0 1 1 ${cx} ${cy - r} Z`;
+  }
+  const largeArc = sweep > 180 ? '1' : '0';
+  return `M ${cx} ${cy} L ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
 }
 
 function DonutChart({ slices, total }: { slices: EmploymentSlice[]; total: number }) {
@@ -436,15 +444,19 @@ export function HrAnalyticsPage() {
   const employmentTotal = employmentSlices.reduce((sum, s) => sum + s.count, 0);
 
   const overallPct = analytics?.overallCompliance?.percentage ?? hrStats?.staffCompliancePercentage ?? 0;
-  const fullyCompliant = analytics?.overallCompliance?.fullyCompliant ?? 0;
+  const fullyCompliant = analytics?.overallCompliance?.fullyCompliant;
   const totalStaff = analytics?.overallCompliance?.totalStaff ?? hrStats?.totalUsers ?? 0;
   const overallColor = overallPct < 50 ? 'red' : overallPct <= 75 ? 'yellow' : 'green';
+  const complianceSummary =
+    fullyCompliant == null
+      ? 'Compliance data incomplete'
+      : `${fullyCompliant} of ${totalStaff} staff fully compliant`;
 
   const statCards: StatCardConfig[] = [
     { label: 'Total Staff', value: hrStats?.totalUsers ?? 0, accent: BRAND_GREEN, icon: Users, tone: 'positive', trend: 'neutral' },
     { label: 'Active Staff', value: hrStats?.totalActive ?? 0, accent: BRAND_GREEN, icon: UserCheck, tone: 'positive', trend: 'neutral' },
-    { label: 'On Shadow', value: hrStats?.staffOnShadow ?? 0, accent: '#267FBA', icon: UserCog, tone: 'neutral', trend: 'neutral' },
-    { label: 'New Starters (90d)', value: hrStats?.newStarters ?? 0, accent: '#267FBA', icon: UserPlus, tone: 'positive', trend: 'neutral' },
+    { label: 'ON SHADOW', value: hrStats?.staffOnShadow ?? 0, accent: '#267FBA', icon: UserCog, tone: 'neutral', trend: 'neutral' },
+    { label: 'New starters (last 90 days)', value: hrStats?.newStarters ?? 0, accent: '#267FBA', icon: UserPlus, tone: 'positive', trend: 'neutral' },
     { label: 'Overall Compliance %', value: `${overallPct}%`, accent: overallColor === 'green' ? BRAND_GREEN : overallColor === 'yellow' ? '#F59F00' : '#E03131', icon: Shield, tone: overallColor === 'green' ? 'positive' : overallColor === 'yellow' ? 'warning' : 'critical', trend: 'neutral' },
     { label: 'DBS Declaration Due', value: hrStats?.dbsDeclarationDue ?? 0, accent: '#F59F00', icon: ShieldAlert, tone: 'warning', trend: 'neutral' },
     { label: 'Visa Expiring', value: hrStats?.visaExpiringSoon ?? 0, accent: '#F59F00', icon: Plane, tone: 'warning', trend: 'neutral' },
@@ -468,7 +480,7 @@ export function HrAnalyticsPage() {
     const rows = sortedRows.map((row) => [
       row.name,
       row.lcacs,
-      row.employmentStatus,
+      employmentStatusLabel(row.employmentStatus),
       row.dbsStatus,
       formatDate(row.visaExpiryDate),
       row.trainingStatus,
@@ -535,7 +547,14 @@ export function HrAnalyticsPage() {
                 style={{ borderLeft: `4px solid ${card.accent}`, overflow: 'hidden' }}
               >
                 <Group justify="space-between" align="flex-start" mb={6} wrap="nowrap">
-                  <Text size="xs" fw={700} c="dimmed" tt="uppercase" lineClamp={2} style={{ flex: 1 }}>
+                  <Text
+                    size="xs"
+                    fw={700}
+                    c="dimmed"
+                    tt={card.label === 'New starters (last 90 days)' ? undefined : 'uppercase'}
+                    lineClamp={2}
+                    style={{ flex: 1 }}
+                  >
                     {card.label}
                   </Text>
                   <ThemeIcon size="sm" variant="light" color={card.tone === 'critical' ? 'red' : card.tone === 'warning' ? 'yellow' : 'green'} radius="md">
@@ -544,7 +563,7 @@ export function HrAnalyticsPage() {
                 </Group>
                 <Group align="flex-end" gap={6} wrap="nowrap">
                   <Title order={3} size={26} fw={900} c="dark.8" lh={1}>
-                    {loading ? '—' : String(card.value)}
+                    {loading ? '' : String(card.value)}
                   </Title>
                   {card.trend !== 'neutral' && !loading && (
                     <TrendIcon
@@ -575,12 +594,10 @@ export function HrAnalyticsPage() {
               </Text>
               <Group align="flex-end" gap="sm">
                 <Title order={1} size={42} fw={900} c={`${overallColor}.7`}>
-                  {loading ? '—' : `${overallPct}%`}
+                  {loading ? '' : `${overallPct}%`}
                 </Title>
                 <Text size="sm" c="dimmed" mb={8}>
-                  {loading
-                    ? 'Loading…'
-                    : `${fullyCompliant} of ${totalStaff} staff fully compliant`}
+                  {loading ? 'Loading…' : complianceSummary}
                 </Text>
               </Group>
             </Box>
@@ -634,7 +651,7 @@ export function HrAnalyticsPage() {
                 New Starters Over Time
               </Text>
               <Text size="xs" c="dimmed" mb="sm">
-                {PERIOD_LABELS[period]} — by start date
+                {PERIOD_LABELS[period]} by start date
               </Text>
               {(analytics?.newStartersOverTime?.length ?? 0) > 0 ? (
                 <StartersAreaChart series={analytics?.newStartersOverTime ?? []} />
@@ -685,7 +702,7 @@ export function HrAnalyticsPage() {
                 <Inbox size={28} />
               </ThemeIcon>
               <Text fw={600} size="lg">
-                0 rows — no staff found
+                0 rows: no staff found
               </Text>
               <Text size="sm" c="dimmed" ta="center" maw={400}>
                 No staff with a start date in {PERIOD_LABELS[period].toLowerCase()}. Try a wider time
@@ -716,7 +733,7 @@ export function HrAnalyticsPage() {
                       <Table.Td>{row.lcacs}</Table.Td>
                       <Table.Td>
                         <Badge variant="light" color="gray" size="sm">
-                          {row.employmentStatus.replace(/_/g, ' ')}
+                          {employmentStatusLabel(row.employmentStatus)}
                         </Badge>
                       </Table.Td>
                       <Table.Td>{statusBadge(row.dbsStatus, row.dbsCompliant)}</Table.Td>

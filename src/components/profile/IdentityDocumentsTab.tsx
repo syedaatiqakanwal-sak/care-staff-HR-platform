@@ -16,9 +16,12 @@ import {
   Divider,
   Box,
   Modal,
+  Drawer,
+  Badge,
+  ScrollArea,
 } from '@mantine/core';
-import { useRef, useState, useEffect } from 'react';
-import { Download, Trash, Shield, FileText, ClipboardCheck, FolderOpen, Eye } from 'lucide-react';
+import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { Download, Trash, Shield, FileText, ClipboardCheck, FolderOpen, Eye, History, Plus } from 'lucide-react';
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 import { useStaffDocuments } from '../../hooks/useStaffDocuments';
@@ -26,8 +29,29 @@ import { DocumentUploadForm } from '../documents/DocumentUploadForm';
 import { DocumentViewButton } from '../documents/DocumentViewButton';
 import { ExpiryBadge } from '../documents/ExpiryBadge';
 import { isManagementRole, canMutate } from '../../utils/roles';
+import { formatDate } from '../../utils/formatDate';
 import { documentTypeLabel, type StaffDocumentDto } from '../../types/documents';
 import { AppConfirmModal } from '../AppConfirmModal';
+
+type RtwHistoryItem = {
+  id: string;
+  source: string;
+  isUkNational: boolean | null;
+  isEeaNational: boolean | null;
+  visaType: string | null;
+  visaOrBrpNumber: string | null;
+  shareCode: string | null;
+  visaExpiryDate: string | null;
+  shareCodeGeneratedDate: string | null;
+  rightToWorkCheckCompleted: boolean;
+  rightToWorkCheckDate: string | null;
+  rightToWorkCheckExpiryDate: string | null;
+  shareCodeDocumentId: string | null;
+  rightToWorkDocumentId: string | null;
+  shareCodeDocumentName: string | null;
+  rightToWorkDocumentName: string | null;
+  archivedAt: string;
+};
 
 const NATIONALITY_OPTIONS = ['British', 'Irish', 'Indian', 'Pakistani', 'Nepalese', 'Somali', 'Other'];
 
@@ -95,39 +119,133 @@ export function IdentityDocumentsTab({
 
   const [rtwDocumentName, setRtwDocumentName] = useState<string | null>(null);
   const [shareCodeDocumentName, setShareCodeDocumentName] = useState<string | null>(null);
-  const [furtherRtwDocumentName, setFurtherRtwDocumentName] = useState<string | null>(null);
-  const [furtherShareCodeDocumentName, setFurtherShareCodeDocumentName] = useState<string | null>(null);
   const [rtwUploading, setRtwUploading] = useState(false);
   const [shareCodeUploading, setShareCodeUploading] = useState(false);
-  const [furtherRtwUploading, setFurtherRtwUploading] = useState(false);
-  const [furtherShareCodeUploading, setFurtherShareCodeUploading] = useState(false);
   const rtwFileInputRef = useRef<HTMLInputElement>(null);
   const shareCodeFileInputRef = useRef<HTMLInputElement>(null);
-  const furtherRtwFileInputRef = useRef<HTMLInputElement>(null);
-  const furtherShareCodeFileInputRef = useRef<HTMLInputElement>(null);
   const [confirmDeleteDocId, setConfirmDeleteDocId] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ url: string; name: string; kind: 'pdf' | 'image' } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyItems, setHistoryItems] = useState<RtwHistoryItem[]>([]);
+  const [archivedDocumentIds, setArchivedDocumentIds] = useState<Set<string>>(new Set());
+  const [addingRtw, setAddingRtw] = useState(false);
+  const [confirmAddRtw, setConfirmAddRtw] = useState(false);
 
   const FILE_ACCEPT =
     '.pdf,.jpg,.jpeg,.png,.gif,.webp,.bmp,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.rtf,.odt,.ods,.odp';
 
+  const loadRtwHistory = useCallback(async () => {
+    if (!targetUserId) return;
+    const token = localStorage.getItem('token');
+    setHistoryLoading(true);
+    try {
+      const res = await axios.get(`/api/v1/staff/${targetUserId}/rtw-history`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setHistoryItems(res.data?.items ?? []);
+      setArchivedDocumentIds(new Set(res.data?.archivedDocumentIds ?? []));
+    } catch {
+      setHistoryItems([]);
+      setArchivedDocumentIds(new Set());
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [targetUserId]);
+
   useEffect(() => {
-    const rtwDoc = documents.find((d) => d.documentType === 'RIGHT_TO_WORK');
-    const shareCodeDoc = documents.find((d) => d.documentType === 'SHARE_CODE');
-    const furtherRtwDoc = documents.find((d) => d.documentType === 'FURTHER_RIGHT_TO_WORK');
-    const furtherShareCodeDoc = documents.find((d) => d.documentType === 'FURTHER_SHARE_CODE');
-    setRtwDocumentName(rtwDoc?.fileName ?? null);
-    setShareCodeDocumentName(shareCodeDoc?.fileName ?? null);
-    setFurtherRtwDocumentName(furtherRtwDoc?.fileName ?? null);
-    setFurtherShareCodeDocumentName(furtherShareCodeDoc?.fileName ?? null);
-  }, [documents]);
+    void loadRtwHistory();
+  }, [loadRtwHistory]);
+
+  const currentShareCodeDoc = useMemo(
+    () =>
+      documents.find(
+        (d) => d.documentType === 'SHARE_CODE' && !archivedDocumentIds.has(d.id),
+      ) ?? null,
+    [documents, archivedDocumentIds],
+  );
+  const currentRtwDoc = useMemo(
+    () =>
+      documents.find(
+        (d) => d.documentType === 'RIGHT_TO_WORK' && !archivedDocumentIds.has(d.id),
+      ) ?? null,
+    [documents, archivedDocumentIds],
+  );
+
+  useEffect(() => {
+    setRtwDocumentName(currentRtwDoc?.fileName ?? null);
+    setShareCodeDocumentName(currentShareCodeDoc?.fileName ?? null);
+  }, [currentRtwDoc, currentShareCodeDoc]);
+
+  const applyClearedCurrent = (current: Record<string, unknown>) => {
+    const keys = [
+      'visaType',
+      'visaOrBrpNumber',
+      'shareCode',
+      'rightToWorkStatus',
+      'visaExpiryDate',
+      'shareCodeGeneratedDate',
+      'rightToWorkCheckCompleted',
+      'rightToWorkCheckDate',
+      'rightToWorkCheckExpiryDate',
+    ] as const;
+    for (const key of keys) {
+      if (key in current) onProfileChange?.(key, current[key]);
+    }
+  };
+
+  const hasArchivableCurrentRtw = useMemo(() => {
+    return (
+      !!profile.visaType ||
+      !!profile.visaOrBrpNumber ||
+      !!profile.shareCode ||
+      !!profile.visaExpiryDate ||
+      !!profile.shareCodeGeneratedDate ||
+      profile.rightToWorkCheckCompleted === true ||
+      !!profile.rightToWorkCheckDate ||
+      !!profile.rightToWorkCheckExpiryDate ||
+      !!currentShareCodeDoc ||
+      !!currentRtwDoc
+    );
+  }, [profile, currentShareCodeDoc, currentRtwDoc]);
+
+  const onClickAddRtw = () => {
+    // First time / empty check: no archive warning — fill the form below and save.
+    if (!hasArchivableCurrentRtw) return;
+    setConfirmAddRtw(true);
+  };
+
+  const handleAddRtw = async () => {
+    if (!targetUserId) return;
+    setConfirmAddRtw(false);
+    const token = localStorage.getItem('token');
+    setAddingRtw(true);
+    try {
+      const res = await axios.post(
+        `/api/v1/staff/${targetUserId}/rtw-history/add`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (res.data?.current) applyClearedCurrent(res.data.current);
+      await loadRtwHistory();
+      refetch();
+      notifications.show({
+        title: 'Right to work archived',
+        message: 'Previous RTW moved to history. Enter the new check details and save.',
+        color: 'green',
+      });
+    } catch (err: unknown) {
+      const raw = axios.isAxiosError(err) ? err.response?.data?.message : null;
+      const message = Array.isArray(raw) ? raw.join(' ') : raw || 'Could not add a new RTW';
+      notifications.show({ title: 'Error', message: String(message), color: 'red' });
+    } finally {
+      setAddingRtw(false);
+    }
+  };
 
   const isUkNationalNo = profile.isUkNational === false;
   const showEeaQuestion = isUkNationalNo;
   const showVisaFields = isUkNationalNo && profile.isEeaNational === false;
-  const furtherIsUkNationalNo = profile.furtherIsUkNational === false;
-  const showFurtherEeaQuestion = furtherIsUkNationalNo;
-  const showFurtherVisaFields = furtherIsUkNationalNo && profile.furtherIsEeaNational === false;
 
   const closeViewer = () => {
     setViewer((current) => {
@@ -212,11 +330,7 @@ export function IdentityDocumentsTab({
     (d) => !INITIAL_DOC_TYPES.has(d.documentType as string),
   );
 
-  type UploadDocType =
-    | 'RIGHT_TO_WORK'
-    | 'SHARE_CODE'
-    | 'FURTHER_RIGHT_TO_WORK'
-    | 'FURTHER_SHARE_CODE';
+  type UploadDocType = 'RIGHT_TO_WORK' | 'SHARE_CODE';
 
   const uploadTypedDocument = async (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -249,22 +363,6 @@ export function IdentityDocumentsTab({
         successLabel: 'Share code document',
         expiry: profile.visaExpiryDate,
         notesValue: profile.visaOrBrpNumber || profile.shareCode,
-      },
-      FURTHER_RIGHT_TO_WORK: {
-        inputRef: furtherRtwFileInputRef,
-        setUploading: setFurtherRtwUploading,
-        setName: setFurtherRtwDocumentName,
-        successLabel: 'Further right to work document',
-        expiry: profile.furtherRightToWorkCheckExpiryDate,
-        notesValue: profile.furtherVisaOrBrpNumber,
-      },
-      FURTHER_SHARE_CODE: {
-        inputRef: furtherShareCodeFileInputRef,
-        setUploading: setFurtherShareCodeUploading,
-        setName: setFurtherShareCodeDocumentName,
-        successLabel: 'Further share code document',
-        expiry: profile.furtherVisaExpiryDate,
-        notesValue: profile.furtherVisaOrBrpNumber,
       },
     };
     const { inputRef, setUploading, setName, successLabel, expiry, notesValue } =
@@ -338,10 +436,6 @@ export function IdentityDocumentsTab({
     uploadTypedDocument(e, 'RIGHT_TO_WORK');
   const handleShareCodeDocumentUpload = (e: React.ChangeEvent<HTMLInputElement>) =>
     uploadTypedDocument(e, 'SHARE_CODE');
-  const handleFurtherRtwDocumentUpload = (e: React.ChangeEvent<HTMLInputElement>) =>
-    uploadTypedDocument(e, 'FURTHER_RIGHT_TO_WORK');
-  const handleFurtherShareCodeDocumentUpload = (e: React.ChangeEvent<HTMLInputElement>) =>
-    uploadTypedDocument(e, 'FURTHER_SHARE_CODE');
 
   return (
     <>
@@ -351,7 +445,7 @@ export function IdentityDocumentsTab({
           <ClipboardCheck size={22} color="#139639" />
           <Stack gap={2}>
             <Title order={4} size={18} fw={800}>
-              Initial Document check
+              Initial document check
             </Title>
             <Text size="sm" c="dimmed">
               Passport, nationality, share code, and right to work documents.
@@ -386,10 +480,6 @@ export function IdentityDocumentsTab({
             <Text size="sm" fw={600}>
               Upload passport
             </Text>
-            <Text size="xs" c="dimmed">
-              Linked to passport number{profile.passportNumber ? ` (${profile.passportNumber})` : ''}.
-              Use Issue date and Expiry date below for this passport file.
-            </Text>
             <DocumentUploadForm
               targetUserId={targetUserId!}
               onUploaded={refetch}
@@ -399,6 +489,10 @@ export function IdentityDocumentsTab({
                 if (expiryDate) onProfileChange?.('passportExpiry', expiryDate);
               }}
             />
+            <Text size="xs" c="dimmed">
+              Linked to passport number{profile.passportNumber ? ` (${profile.passportNumber})` : ''}.
+              Use issue date and expiry date on the upload form for this passport file.
+            </Text>
           </Stack>
         )}
         {passportDocs.length > 0 && (
@@ -413,8 +507,8 @@ export function IdentityDocumentsTab({
                   <Text size="xs" c="dimmed">
                     {[
                       profile.passportNumber ? `No: ${profile.passportNumber}` : null,
-                      doc.issueDate ? `Issued: ${String(doc.issueDate).slice(0, 10)}` : null,
-                      doc.expiryDate ? `Expires: ${String(doc.expiryDate).slice(0, 10)}` : null,
+                      doc.issueDate ? `Issued: ${formatDate(doc.issueDate)}` : null,
+                      doc.expiryDate ? `Expires: ${formatDate(doc.expiryDate)}` : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -456,18 +550,46 @@ export function IdentityDocumentsTab({
       </Paper>
 
       <Paper p="lg" radius="md" withBorder>
-        <Group mb="md" gap="sm" align="flex-start">
-          <Shield size={20} color="#267FBA" />
-          <Stack gap={0}>
-            <Title order={5}>Right to Work (RTW)</Title>
-            <Text size="xs" c="dimmed">
-              Visa, BRP, and right to work verification
-            </Text>
-          </Stack>
+        <Group mb="md" gap="sm" align="flex-start" justify="space-between" wrap="wrap">
+          <Group gap="sm" align="flex-start">
+            <Shield size={20} color="#267FBA" />
+            <Stack gap={0}>
+              <Title order={5}>Right to work (RTW)</Title>
+              <Text size="xs" c="dimmed">
+                Visa, BRP, and right to work verification
+              </Text>
+            </Stack>
+          </Group>
+          <Group gap="xs">
+            <Button
+              variant="light"
+              color="gray"
+              size="xs"
+              leftSection={<History size={14} />}
+              onClick={() => {
+                setHistoryOpen(true);
+                void loadRtwHistory();
+              }}
+            >
+              History
+            </Button>
+            {canUpload && (
+              <Button
+                variant="filled"
+                color="brandBlue"
+                size="xs"
+                leftSection={<Plus size={14} />}
+                loading={addingRtw}
+                onClick={onClickAddRtw}
+              >
+                Add right to work
+              </Button>
+            )}
+          </Group>
         </Group>
         <Stack gap="md">
           <BoxField
-            label="UK National?"
+            label="UK national?"
             value={boolToSegment(profile.isUkNational)}
             editable={editable}
             onChange={(v) => onProfileChange?.('isUkNational', segmentToBool(v))}
@@ -475,7 +597,7 @@ export function IdentityDocumentsTab({
 
           {showEeaQuestion && (
             <BoxField
-              label="European Community (EC) / EEA National?"
+              label="European Community (EC) / EEA national?"
               value={boolToSegment(profile.isEeaNational)}
               editable={editable}
               onChange={(v) => onProfileChange?.('isEeaNational', segmentToBool(v))}
@@ -501,7 +623,7 @@ export function IdentityDocumentsTab({
                   }
                 />
                 <TextInput
-                  label="Visa Number / BRP Card Number or Share Code"
+                  label="Visa number / BRP card number or share code"
                   value={profile.visaOrBrpNumber ?? ''}
                   readOnly={!editable}
                   onChange={(e) =>
@@ -575,7 +697,7 @@ export function IdentityDocumentsTab({
                     }
                   />
                   <TextInput
-                    label="RIGHT TO WORK EXPIRY DATE"
+                    label="Right to work expiry date"
                     type="date"
                     value={
                       profile.rightToWorkCheckExpiryDate
@@ -597,40 +719,46 @@ export function IdentityDocumentsTab({
 
           <Box mt={16}>
               <Text fw={600} size="sm" mb={8}>
-                Share Code Document
+                Share code document
               </Text>
-              {shareCodeDocumentName ? (
+              {shareCodeDocumentName && currentShareCodeDoc ? (
                 <Group gap={8}>
                   <Text size="sm" c="dimmed">
                     {shareCodeDocumentName}
                   </Text>
-                  {documents.find((d) => d.documentType === 'SHARE_CODE') && (
-                    <DocumentViewButton documentId={documents.find((d) => d.documentType === 'SHARE_CODE')!.id} fileName={shareCodeDocumentName} variant="button" />
+                  <DocumentViewButton
+                    documentId={currentShareCodeDoc.id}
+                    fileName={shareCodeDocumentName}
+                    variant="button"
+                  />
+                  {canUpload && (
+                    <Button
+                      variant="light"
+                      size="xs"
+                      color="blue"
+                      onClick={() => shareCodeFileInputRef.current?.click()}
+                      loading={shareCodeUploading}
+                    >
+                      Replace document
+                    </Button>
                   )}
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="blue"
-                    onClick={() => shareCodeFileInputRef.current?.click()}
-                    loading={shareCodeUploading}
-                  >
-                    Replace Document
-                  </Button>
                 </Group>
               ) : (
                 <Group gap={8}>
                   <Text size="sm" c="dimmed">
                     No document uploaded
                   </Text>
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="green"
-                    onClick={() => shareCodeFileInputRef.current?.click()}
-                    loading={shareCodeUploading}
-                  >
-                    Upload Document
-                  </Button>
+                  {canUpload && (
+                    <Button
+                      variant="light"
+                      size="xs"
+                      color="green"
+                      onClick={() => shareCodeFileInputRef.current?.click()}
+                      loading={shareCodeUploading}
+                    >
+                      Upload document
+                    </Button>
+                  )}
                 </Group>
               )}
               <input
@@ -644,40 +772,46 @@ export function IdentityDocumentsTab({
 
           <Box mt={16}>
               <Text fw={600} size="sm" mb={8}>
-                Right to Work Document
+                Right to work document
               </Text>
-              {rtwDocumentName ? (
+              {rtwDocumentName && currentRtwDoc ? (
                 <Group gap={8}>
                   <Text size="sm" c="dimmed">
                     {rtwDocumentName}
                   </Text>
-                  {documents.find((d) => d.documentType === 'RIGHT_TO_WORK') && (
-                    <DocumentViewButton documentId={documents.find((d) => d.documentType === 'RIGHT_TO_WORK')!.id} fileName={rtwDocumentName} variant="button" />
+                  <DocumentViewButton
+                    documentId={currentRtwDoc.id}
+                    fileName={rtwDocumentName}
+                    variant="button"
+                  />
+                  {canUpload && (
+                    <Button
+                      variant="light"
+                      size="xs"
+                      color="blue"
+                      onClick={() => rtwFileInputRef.current?.click()}
+                      loading={rtwUploading}
+                    >
+                      Replace document
+                    </Button>
                   )}
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="blue"
-                    onClick={() => rtwFileInputRef.current?.click()}
-                    loading={rtwUploading}
-                  >
-                    Replace Document
-                  </Button>
                 </Group>
               ) : (
                 <Group gap={8}>
                   <Text size="sm" c="dimmed">
                     No document uploaded
                   </Text>
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="green"
-                    onClick={() => rtwFileInputRef.current?.click()}
-                    loading={rtwUploading}
-                  >
-                    Upload Document
-                  </Button>
+                  {canUpload && (
+                    <Button
+                      variant="light"
+                      size="xs"
+                      color="green"
+                      onClick={() => rtwFileInputRef.current?.click()}
+                      loading={rtwUploading}
+                    >
+                      Upload document
+                    </Button>
+                  )}
                 </Group>
               )}
               <input
@@ -690,7 +824,8 @@ export function IdentityDocumentsTab({
           </Box>
         </Stack>
         <Text size="xs" c="dimmed" mt="sm">
-          Save via &quot;Edit Personal Info&quot; on the Personal tab header.
+          Save via &quot;Edit Personal Info&quot; on the Personal tab header. Use History for previous checks,
+          or Add right to work to start a new check (current moves to history).
         </Text>
       </Paper>
 
@@ -719,250 +854,11 @@ export function IdentityDocumentsTab({
               Further document check
             </Title>
             <Text size="sm" c="dimmed">
-              Separate visa, share code, and right to work details — not a copy of the initial check.
+              Additional documents. Previous further RTW checks are kept under History above.
             </Text>
           </Stack>
         </Group>
         <Stack gap="xl">
-      <Paper p="lg" radius="md" withBorder>
-        <Group mb="md" gap="sm" align="flex-start">
-          <Shield size={20} color="#267FBA" />
-          <Stack gap={0}>
-            <Title order={5}>Further Right to Work (RTW)</Title>
-            <Text size="xs" c="dimmed">
-              Stored independently from the initial RTW fields
-            </Text>
-          </Stack>
-        </Group>
-        <Stack gap="md">
-          <BoxField
-            label="UK National?"
-            value={boolToSegment(profile.furtherIsUkNational)}
-            editable={editable}
-            onChange={(v) => onProfileChange?.('furtherIsUkNational', segmentToBool(v))}
-          />
-
-          {showFurtherEeaQuestion && (
-            <BoxField
-              label="European Community (EC) / EEA National?"
-              value={boolToSegment(profile.furtherIsEeaNational)}
-              editable={editable}
-              onChange={(v) => onProfileChange?.('furtherIsEeaNational', segmentToBool(v))}
-            />
-          )}
-
-          {showFurtherVisaFields && (
-            <>
-              <Divider />
-              <Group gap="sm">
-                <Shield size={18} color="#267FBA" />
-                <Text fw={700} size="sm">
-                  Immigration status
-                </Text>
-              </Group>
-              <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                <TextInput
-                  label="Type of visa"
-                  value={profile.furtherVisaType ?? ''}
-                  readOnly={!editable}
-                  onChange={(e) =>
-                    onProfileChange?.('furtherVisaType', e.currentTarget.value || null)
-                  }
-                />
-                <TextInput
-                  label="Visa Number / BRP Card Number or Share Code"
-                  value={profile.furtherVisaOrBrpNumber ?? ''}
-                  readOnly={!editable}
-                  onChange={(e) =>
-                    onProfileChange?.('furtherVisaOrBrpNumber', e.currentTarget.value || null)
-                  }
-                />
-                <TextInput
-                  label="Share code expiry date"
-                  type="date"
-                  value={
-                    profile.furtherVisaExpiryDate
-                      ? String(profile.furtherVisaExpiryDate).slice(0, 10)
-                      : ''
-                  }
-                  readOnly={!editable}
-                  onChange={(e) =>
-                    onProfileChange?.(
-                      'furtherVisaExpiryDate',
-                      e.currentTarget.value || null,
-                    )
-                  }
-                />
-                <TextInput
-                  label="Share code generated date"
-                  type="date"
-                  value={
-                    profile.furtherShareCodeGeneratedDate
-                      ? String(profile.furtherShareCodeGeneratedDate).slice(0, 10)
-                      : ''
-                  }
-                  readOnly={!editable}
-                  onChange={(e) =>
-                    onProfileChange?.(
-                      'furtherShareCodeGeneratedDate',
-                      e.currentTarget.value || null,
-                    )
-                  }
-                />
-              </SimpleGrid>
-
-              <BoxField
-                label="Right to work check completed?"
-                value={boolToSegment(profile.furtherRightToWorkCheckCompleted)}
-                editable={editable}
-                onChange={(v) => {
-                  const next = segmentToBool(v);
-                  onProfileChange?.('furtherRightToWorkCheckCompleted', next === true);
-                  if (next !== true) {
-                    onProfileChange?.('furtherRightToWorkCheckDate', null);
-                    onProfileChange?.('furtherRightToWorkCheckExpiryDate', null);
-                  }
-                }}
-              />
-
-              {profile.furtherRightToWorkCheckCompleted && (
-                <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                  <TextInput
-                    label="Right to work check date"
-                    type="date"
-                    value={
-                      profile.furtherRightToWorkCheckDate
-                        ? String(profile.furtherRightToWorkCheckDate).slice(0, 10)
-                        : ''
-                    }
-                    readOnly={!editable}
-                    onChange={(e) =>
-                      onProfileChange?.(
-                        'furtherRightToWorkCheckDate',
-                        e.currentTarget.value || null,
-                      )
-                    }
-                  />
-                  <TextInput
-                    label="RIGHT TO WORK EXPIRY DATE"
-                    type="date"
-                    value={
-                      profile.furtherRightToWorkCheckExpiryDate
-                        ? String(profile.furtherRightToWorkCheckExpiryDate).slice(0, 10)
-                        : ''
-                    }
-                    readOnly={!editable}
-                    onChange={(e) =>
-                      onProfileChange?.(
-                        'furtherRightToWorkCheckExpiryDate',
-                        e.currentTarget.value || null,
-                      )
-                    }
-                  />
-                </SimpleGrid>
-              )}
-            </>
-          )}
-
-          <Box mt={16}>
-              <Text fw={600} size="sm" mb={8}>
-                Share Code Document
-              </Text>
-              {furtherShareCodeDocumentName ? (
-                <Group gap={8}>
-                  <Text size="sm" c="dimmed">
-                    {furtherShareCodeDocumentName}
-                  </Text>
-                  {documents.find((d) => d.documentType === 'FURTHER_SHARE_CODE') && (
-                    <DocumentViewButton documentId={documents.find((d) => d.documentType === 'FURTHER_SHARE_CODE')!.id} fileName={furtherShareCodeDocumentName} variant="button" />
-                  )}
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="blue"
-                    onClick={() => furtherShareCodeFileInputRef.current?.click()}
-                    loading={furtherShareCodeUploading}
-                  >
-                    Replace Document
-                  </Button>
-                </Group>
-              ) : (
-                <Group gap={8}>
-                  <Text size="sm" c="dimmed">
-                    No document uploaded
-                  </Text>
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="green"
-                    onClick={() => furtherShareCodeFileInputRef.current?.click()}
-                    loading={furtherShareCodeUploading}
-                  >
-                    Upload Document
-                  </Button>
-                </Group>
-              )}
-              <input
-                type="file"
-                ref={furtherShareCodeFileInputRef}
-                style={{ display: 'none' }}
-                accept={FILE_ACCEPT}
-                onChange={handleFurtherShareCodeDocumentUpload}
-              />
-          </Box>
-
-          <Box mt={16}>
-              <Text fw={600} size="sm" mb={8}>
-                Right to Work Document
-              </Text>
-              {furtherRtwDocumentName ? (
-                <Group gap={8}>
-                  <Text size="sm" c="dimmed">
-                    {furtherRtwDocumentName}
-                  </Text>
-                  {documents.find((d) => d.documentType === 'FURTHER_RIGHT_TO_WORK') && (
-                    <DocumentViewButton documentId={documents.find((d) => d.documentType === 'FURTHER_RIGHT_TO_WORK')!.id} fileName={furtherRtwDocumentName} variant="button" />
-                  )}
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="blue"
-                    onClick={() => furtherRtwFileInputRef.current?.click()}
-                    loading={furtherRtwUploading}
-                  >
-                    Replace Document
-                  </Button>
-                </Group>
-              ) : (
-                <Group gap={8}>
-                  <Text size="sm" c="dimmed">
-                    No document uploaded
-                  </Text>
-                  <Button
-                    variant="light"
-                    size="xs"
-                    color="green"
-                    onClick={() => furtherRtwFileInputRef.current?.click()}
-                    loading={furtherRtwUploading}
-                  >
-                    Upload Document
-                  </Button>
-                </Group>
-              )}
-              <input
-                type="file"
-                ref={furtherRtwFileInputRef}
-                style={{ display: 'none' }}
-                accept={FILE_ACCEPT}
-                onChange={handleFurtherRtwDocumentUpload}
-              />
-          </Box>
-        </Stack>
-        <Text size="xs" c="dimmed" mt="sm">
-          Save via &quot;Edit Personal Info&quot; on the Personal tab header.
-        </Text>
-      </Paper>
-
       {canUpload && (
         <Paper p="lg" radius="md" withBorder>
           <Title order={5} mb="md">
@@ -1009,6 +905,104 @@ export function IdentityDocumentsTab({
       onCancel={() => setConfirmDeleteDocId(null)}
       onConfirm={confirmDeleteDocument}
     />
+
+    <AppConfirmModal
+      opened={confirmAddRtw}
+      options={{
+        title: 'Add right to work',
+        message:
+          'The current right to work check will be moved into History and the form will be cleared for a new check. UK/EEA nationality answers are kept. Continue?',
+        confirmLabel: 'Archive and add',
+        confirmColor: 'brandBlue',
+      }}
+      onCancel={() => setConfirmAddRtw(false)}
+      onConfirm={handleAddRtw}
+    />
+
+    <Drawer
+      opened={historyOpen}
+      onClose={() => setHistoryOpen(false)}
+      title="Right to work history"
+      position="right"
+      size="md"
+      padding="md"
+    >
+      {historyLoading ? (
+        <Center py="xl">
+          <Loader size="sm" />
+        </Center>
+      ) : historyItems.length === 0 ? (
+        <Text c="dimmed" size="sm">
+          No previous right to work checks yet.
+        </Text>
+      ) : (
+        <ScrollArea h="calc(100vh - 120px)" offsetScrollbars>
+          <Stack gap="md">
+            {historyItems.map((item) => (
+              <Paper key={item.id} p="md" radius="md" withBorder>
+                <Group justify="space-between" mb="xs" wrap="wrap">
+                  <Text fw={700} size="sm">
+                    Archived {formatDate(item.archivedAt) || ''}
+                  </Text>
+                  <Badge size="sm" variant="light" color="gray">
+                    {item.source === 'further' ? 'Further check' : 'Previous check'}
+                  </Badge>
+                </Group>
+                <Stack gap={6}>
+                  <Text size="xs" c="dimmed">
+                    UK national: {item.isUkNational == null ? '' : item.isUkNational ? 'Yes' : 'No'}
+                    {' · '}
+                    EEA: {item.isEeaNational == null ? '' : item.isEeaNational ? 'Yes' : 'No'}
+                  </Text>
+                  <Text size="sm">
+                    Visa type: <Text span fw={600}>{item.visaType || ''}</Text>
+                  </Text>
+                  <Text size="sm">
+                    Visa / BRP / share code:{' '}
+                    <Text span fw={600}>
+                      {item.visaOrBrpNumber || item.shareCode || ''}
+                    </Text>
+                  </Text>
+                  <Text size="sm">
+                    Share code expiry: <Text span fw={600}>{formatDate(item.visaExpiryDate) || ''}</Text>
+                  </Text>
+                  <Text size="sm">
+                    Share code generated:{' '}
+                    <Text span fw={600}>{formatDate(item.shareCodeGeneratedDate) || ''}</Text>
+                  </Text>
+                  <Text size="sm">
+                    RTW check completed:{' '}
+                    <Text span fw={600}>{item.rightToWorkCheckCompleted ? 'Yes' : 'No'}</Text>
+                  </Text>
+                  <Text size="sm">
+                    RTW check date: <Text span fw={600}>{formatDate(item.rightToWorkCheckDate) || ''}</Text>
+                  </Text>
+                  <Text size="sm">
+                    RTW expiry: <Text span fw={600}>{formatDate(item.rightToWorkCheckExpiryDate) || ''}</Text>
+                  </Text>
+                  <Group gap="xs" mt={4}>
+                    {item.shareCodeDocumentId && item.shareCodeDocumentName && (
+                      <DocumentViewButton
+                        documentId={item.shareCodeDocumentId}
+                        fileName={item.shareCodeDocumentName}
+                        variant="button"
+                      />
+                    )}
+                    {item.rightToWorkDocumentId && item.rightToWorkDocumentName && (
+                      <DocumentViewButton
+                        documentId={item.rightToWorkDocumentId}
+                        fileName={item.rightToWorkDocumentName}
+                        variant="button"
+                      />
+                    )}
+                  </Group>
+                </Stack>
+              </Paper>
+            ))}
+          </Stack>
+        </ScrollArea>
+      )}
+    </Drawer>
     </>
   );
 }
@@ -1061,7 +1055,7 @@ function DocumentsTable({
             <Table.Tr key={doc.id}>
               <Table.Td>{documentTypeLabel(doc.documentType)}</Table.Td>
               <Table.Td>{doc.fileName}</Table.Td>
-              <Table.Td>{doc.expiryDate || '—'}</Table.Td>
+              <Table.Td>{formatDate(doc.expiryDate, '')}</Table.Td>
               <Table.Td>
                 <ExpiryBadge status={doc.expiryStatus} daysUntil={doc.daysUntilExpiry} />
               </Table.Td>

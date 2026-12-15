@@ -23,6 +23,7 @@ import { Key, Plus, Trash2, Copy, Check, AlertCircle, Calendar, Clock } from 'lu
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 import { AppConfirmModal } from './AppConfirmModal';
+import { formatDateTime } from '../utils/formatDate';
 
 interface ApiToken {
     id: string;
@@ -47,7 +48,7 @@ export const ApiTokensPage = () => {
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
     const availableScopes = [
-        { value: 'enrollment', label: 'Enrollment' },
+        { value: 'enrollment', label: 'Enrolment' },
         { value: 'plans', label: 'Plans' },
         { value: 'reminders', label: 'Reminders' },
         { value: 'rest', label: 'Full REST API' },
@@ -165,7 +166,7 @@ export const ApiTokensPage = () => {
 
     const formatDate = (dateString: string | null) => {
         if (!dateString) return 'Never';
-        return new Date(dateString).toLocaleString();
+        return formatDateTime(dateString);
     };
 
     const isExpired = (expiresAt: string | null) => {

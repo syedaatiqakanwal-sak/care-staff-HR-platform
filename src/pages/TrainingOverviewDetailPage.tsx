@@ -610,7 +610,7 @@ export function TrainingOverviewDetailPage() {
                                                                     Completed
                                                                 </Badge>
                                                             ) : (
-                                                                <Tooltip label="Course is not completed in live records. Estimated date is +15–20 days from enrolment.">
+                                                                <Tooltip label="Course is not completed in live records. Estimated date is +15-20 days from enrolment.">
                                                                     <Badge
                                                                         variant="light"
                                                                         color="orange"
@@ -653,9 +653,17 @@ export function TrainingOverviewDetailPage() {
                                                             <Building2 size={13} color="#64748b" />
                                                             <Text size="xs" c="#64748b" fw={600}>
                                                                 Provider:{' '}
-                                                                <Text component="span" fw={700} c="#1e293b">
-                                                                    {card.provider || 'ILC'}
-                                                                </Text>
+                                                                {(card.provider || 'ILC') === 'ILC' ? (
+                                                                    <Tooltip label="Inspire London College">
+                                                                        <Text component="span" fw={700} c="#1e293b">
+                                                                            ILC
+                                                                        </Text>
+                                                                    </Tooltip>
+                                                                ) : (
+                                                                    <Text component="span" fw={700} c="#1e293b">
+                                                                        {card.provider}
+                                                                    </Text>
+                                                                )}
                                                             </Text>
                                                         </Group>
 
@@ -683,7 +691,7 @@ export function TrainingOverviewDetailPage() {
                                                                     fw={800}
                                                                     c={card.completed ? '#059669' : '#0284c7'}
                                                                 >
-                                                                    {card.displayDate || '—'}
+                                                                    {card.displayDate || ''}
                                                                 </Text>
                                                             </Group>
                                                             {card.isEstimatedDate && (

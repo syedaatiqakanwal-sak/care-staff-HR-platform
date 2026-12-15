@@ -21,6 +21,7 @@ import {
     TextInput,
     Textarea,
     Select,
+    SegmentedControl,
     Modal,
     LoadingOverlay,
     List,
@@ -96,6 +97,7 @@ import { HrNotesTab } from './profile/HrNotesTab';
 import { LeaveAttendanceTab } from './profile/LeaveAttendanceTab';
 import { PayrollTab } from './profile/PayrollTab';
 import { hasDashboardAccess, isManagementRole, isPayrollRole, canMutate, isStaffPortalRole, getStoredRole } from '../utils/roles';
+import { formatDateTime } from '../utils/formatDate';
 import { InHouseTrainingTab } from './profile/InHouseTrainingTab';
 import { ResetPasswordModal } from './profile/ResetPasswordModal';
 import {
@@ -108,6 +110,7 @@ import {
     packThirdMonthDocumentation,
     unpackThirdMonthDocumentation,
 } from '../utils/thirdMonthReview';
+import { CompanyEmailConfirm, isCompanyEmail } from './references/refereeChecks';
 import {
     fetchAuthorizedImageObjectUrl,
     profilePictureRequestPath,
@@ -255,12 +258,13 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
                         </Badge>
                     ) : (
                         <Badge 
-                            variant="light"
+                            variant="filled"
                             color="orange"
                             size="sm"
                             radius="md"
                             fw={700}
                             leftSection={<Clock size={12} />}
+                            styles={{ root: { color: '#1A1A1A', backgroundColor: '#FDBA74' } }}
                         >
                             Pending
                         </Badge>
@@ -271,18 +275,18 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
                     {title}
                 </Text>
                 {subtitle && (
-                    <Text size="xs" c="white" opacity={0.7} mb="xs" lineClamp={1}>
+                    <Text size="xs" c="white" opacity={0.85} mb="xs" lineClamp={1}>
                         {subtitle}
                     </Text>
                 )}
-                <Text size="xs" c="white" opacity={0.7} mb="xs">
+                <Text size="xs" c="white" opacity={0.85} mb="xs">
                     {provider}
                 </Text>
 
                 <Box
                     p="xs"
-                    bg="rgba(0,0,0,0.1)"
-                    style={{ borderTop: '1px solid rgba(255,255,255,0.1)', borderRadius: '0 0 12px 12px' }}
+                    bg="rgba(0,0,0,0.22)"
+                    style={{ borderTop: '1px solid rgba(255,255,255,0.2)', borderRadius: '0 0 12px 12px' }}
                 >
                     <Group gap={4}>
                         {onView && (
@@ -291,11 +295,10 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
                                 size="xs"
                                 fullWidth
                                 style={{
-                                    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                                    border: '1px solid rgba(255, 255, 255, 0.3)',
-                                    color: 'white',
+                                    backgroundColor: '#ffffff',
+                                    border: '1px solid #ffffff',
+                                    color: '#0f172a',
                                     fontWeight: 700,
-                                    backdropFilter: 'blur(4px)',
                                     padding: '4px 8px',
                                     height: '28px',
                                     fontSize: '11px'
@@ -312,11 +315,10 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
                                 size="xs"
                                 fullWidth
                                 style={{
-                                    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-                                    border: '1px solid rgba(255, 255, 255, 0.3)',
-                                    color: 'white',
+                                    backgroundColor: '#ffffff',
+                                    border: '1px solid #ffffff',
+                                    color: '#0f172a',
                                     fontWeight: 700,
-                                    backdropFilter: 'blur(4px)',
                                     padding: '4px 8px',
                                     height: '28px',
                                     fontSize: '11px'
@@ -334,11 +336,10 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
                                     size="xs"
                                     fullWidth
                                     style={{
-                                        backgroundColor: 'rgba(198, 40, 40, 0.3)',
-                                        border: '1px solid rgba(255, 255, 255, 0.3)',
-                                        color: 'white',
+                                        backgroundColor: '#fecaca',
+                                        border: '1px solid #fecaca',
+                                        color: '#7f1d1d',
                                         fontWeight: 700,
-                                        backdropFilter: 'blur(4px)',
                                         padding: '4px 8px',
                                         height: '28px',
                                         fontSize: '11px'
@@ -356,11 +357,10 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
                                     size="xs"
                                     fullWidth
                                     style={{
-                                        backgroundColor: 'rgba(38, 127, 186, 0.3)',
-                                        border: '1px solid rgba(255, 255, 255, 0.3)',
-                                        color: 'white',
+                                        backgroundColor: '#bfdbfe',
+                                        border: '1px solid #bfdbfe',
+                                        color: '#1e3a8a',
                                         fontWeight: 700,
-                                        backdropFilter: 'blur(4px)',
                                         padding: '4px 8px',
                                         height: '28px',
                                         fontSize: '11px'
@@ -377,6 +377,31 @@ const CertificateCard = ({ title, subtitle, provider, isCompleted, onView, onDow
             </Box>
         </Paper>
     );
+};
+
+// Match Scheduled Forms page status from date + signatures
+const getReviewScheduleStatus = (form: {
+    dateOfReview?: string | null;
+    formSubType?: string | null;
+    careStaffSignature?: string | null;
+    reviewerSignature?: string | null;
+}): 'Completed' | 'Due today' | 'Overdue' | 'Upcoming' => {
+    const hasSig = (value?: string | null) =>
+        typeof value === 'string' && value.trim().length > 0 && value !== 'null' && value !== 'undefined';
+    const staffSigned = hasSig(form.careStaffSignature);
+    const isSelfReview =
+        form.formSubType === 'Appraisal Form 3 Self Review' ||
+        form.formSubType === 'Appraisal Form 4 Self Review';
+    const completed = isSelfReview ? staffSigned : staffSigned && hasSig(form.reviewerSignature);
+    if (completed) return 'Completed';
+
+    const date = String(form.dateOfReview || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Upcoming';
+    const today = new Date();
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    if (date === todayStr) return 'Due today';
+    if (date < todayStr) return 'Overdue';
+    return 'Upcoming';
 };
 
 // Review Form Cards Component (similar to Course Cards)
@@ -399,6 +424,10 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocume
                 const bgIdx = i % cardGradients.length;
                 const bg = cardGradients[bgIdx];
                 const formTypeLabel = form.formType === 'review' ? 'Review' : form.formType === 'appraisal' ? 'Appraisal' : 'Supervision';
+                const scheduleStatus = getReviewScheduleStatus(form);
+                const dateLabel = form.dateOfReview
+                    ? new Date(form.dateOfReview).toLocaleDateString('en-GB')
+                    : '';
 
                 return (
                     <Paper key={form.id} p="md" radius="xl" withBorder={false} style={{
@@ -425,11 +454,11 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocume
                             <Group gap={4} onClick={(e) => e.stopPropagation()}>
                                 {!isAdmin && (
                                     <>
-                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onDocumentView(form)} title="View">
+                                        <ActionIcon variant="filled" color="white" c="#0f172a" size="sm" onClick={() => onDocumentView(form)} title="View">
                                             <Eye size={14} />
                                         </ActionIcon>
                                         {!form.careStaffSignature && (
-                                            <ActionIcon variant="filled" color="rgba(46,125,50,0.7)" size="sm" onClick={() => onView(form)} title="Sign Form">
+                                            <ActionIcon variant="filled" color="green" size="sm" onClick={() => onView(form)} title="Sign Form">
                                                 <Edit size={14} />
                                             </ActionIcon>
                                         )}
@@ -437,13 +466,13 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocume
                                 )}
                                 {isAdmin && (
                                     <>
-                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onDocumentView(form)} title="View">
+                                        <ActionIcon variant="filled" color="white" c="#0f172a" size="sm" onClick={() => onDocumentView(form)} title="View">
                                             <Eye size={14} />
                                         </ActionIcon>
-                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onEdit(form)} title="Edit">
+                                        <ActionIcon variant="filled" color="white" c="#0f172a" size="sm" onClick={() => onEdit(form)} title="Edit">
                                             <Edit size={14} />
                                         </ActionIcon>
-                                        <ActionIcon variant="filled" color="rgba(0,0,0,0.3)" size="sm" onClick={() => onDownload(form)} title="Download">
+                                        <ActionIcon variant="filled" color="white" c="#0f172a" size="sm" onClick={() => onDownload(form)} title="Download">
                                             <Download size={14} />
                                         </ActionIcon>
                                     </>
@@ -456,9 +485,9 @@ const ReviewFormCards = ({ forms, onEdit, onDelete, onDownload, onView, onDocume
                             </Group>
                         </Group>
                         <Title order={5} mb={2} size={16} fw={800} c="white" lineClamp={2}>{form.formSubType} {formTypeLabel}</Title>
-                        <Text size="xs" c="white" opacity={0.8} fw={600} mb={4} lineClamp={1}>{form.staffName}</Text>
-                        <Badge variant="filled" size="sm" radius="sm" style={{ background: 'rgba(0,0,0,0.2)', color: 'white', backdropFilter: 'blur(4px)' }}>
-                            {new Date(form.dateOfReview).toLocaleDateString()}
+                        <Text size="xs" c="white" opacity={0.9} fw={600} mb={4} lineClamp={1}>{form.staffName}</Text>
+                        <Badge variant="filled" size="sm" radius="sm" style={{ background: '#ffffff', color: '#0f172a' }}>
+                            {dateLabel ? `${scheduleStatus} · ${dateLabel}` : scheduleStatus}
                         </Badge>
                     </Paper>
                 );
@@ -549,6 +578,7 @@ export const StaffProfilePage = () => {
         notes: ''
     });
     const [referenceLoading, setReferenceLoading] = useState(false);
+    const [refCompanyEmailConfirmed, setRefCompanyEmailConfirmed] = useState(false);
     const [references, setReferences] = useState<any[]>([]);
 
     // Review/Appraisal/Supervision Form State
@@ -1385,7 +1415,7 @@ export const StaffProfilePage = () => {
             const link = document.createElement('a');
             link.href = url;
             
-            const fileName = `Enrollment_Completion_Report_${profile?.firstName || 'Staff'}_${profile?.lastName || 'Member'}.pdf`;
+            const fileName = `Enrolment_Completion_Report_${profile?.firstName || 'Staff'}_${profile?.lastName || 'Member'}.pdf`;
             
             link.setAttribute('download', fileName);
             document.body.appendChild(link);
@@ -1395,14 +1425,14 @@ export const StaffProfilePage = () => {
 
             notifications.show({
                 title: 'Success',
-                message: 'Enrollment and Completion report downloaded successfully',
+                message: 'Enrolment and Completion report downloaded successfully',
                 color: '#267FBA',
             });
         } catch (error: any) {
-            console.error('Failed to download enrollment report', error);
+            console.error('Failed to download enrolment report', error);
             notifications.show({
                 title: 'Error',
-                message: error.response?.data?.message || error.message || 'Failed to download enrollment report',
+                message: error.response?.data?.message || error.message || 'Failed to download enrolment report',
                 color: 'red',
             });
         } finally {
@@ -1694,7 +1724,7 @@ export const StaffProfilePage = () => {
             headers: { Authorization: `Bearer ${token}` }
         });
         setTrainingRecords(trainingRes.data);
-        notifications.show({ title: 'Updated', message: 'Enrollment date updated', color: '#267FBA' });
+        notifications.show({ title: 'Updated', message: 'Enrolment date updated', color: '#267FBA' });
     };
 
     // Called when admin changes date in the cell
@@ -1719,8 +1749,8 @@ export const StaffProfilePage = () => {
             setSubModuleModalOpen(false);
             setPendingEnrollment(null);
         } catch (error) {
-            console.error('Failed to update enrollment with sub-module', error);
-            notifications.show({ title: 'Error', message: 'Failed to save enrollment', color: 'red' });
+            console.error('Failed to update enrolment with sub-module', error);
+            notifications.show({ title: 'Error', message: 'Failed to save enrolment', color: 'red' });
         } finally {
             setEnrollmentLoading(false);
         }
@@ -1734,7 +1764,7 @@ export const StaffProfilePage = () => {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
-            notifications.show({ title: 'Success', message: 'Enrollment removed', color: '#267FBA' });
+            notifications.show({ title: 'Success', message: 'Enrolment removed', color: '#267FBA' });
 
             // Refresh
             const trainingRes = await axios.get(`/api/v1/training/staff/${userId}`, {
@@ -2503,7 +2533,7 @@ export const StaffProfilePage = () => {
                                                     letterSpacing: '0.5px'
                                                 }}
                                             >
-                                                Enrollment Date
+                                                Enrolment Date
                                             </Table.Th>
                                             <Table.Th 
                                                 style={{ 
@@ -2786,8 +2816,8 @@ export const StaffProfilePage = () => {
                                                                         radius="md"
                                                                         onClick={() => {
                                                                             openConfirmation(
-                                                                                'Delete Enrollment',
-                                                                                'Are you sure you want to unenroll this staff member? This action cannot be undone.',
+                                                                                'Delete Enrolment',
+                                                                                'Are you sure you want to unenrol this staff member? This action cannot be undone.',
                                                                                 () => handleDeleteRecord(record.id),
                                                                                 'Delete',
                                                                                 'red'
@@ -2824,7 +2854,7 @@ export const StaffProfilePage = () => {
                         <Paper p="xl" radius="24px" shadow="xs" bg="white">
                             <Group justify="space-between" mb="xl" wrap="wrap">
                                 <Box>
-                                    <Title order={4} size={20} fw={800} c="dark.4">My Credentials</Title>
+                                    <Title order={4} size={20} fw={800} c="dark.4">Certificates</Title>
                                     <Text size="sm" c="dimmed">Your verified academic and professional certificates.</Text>
                                 </Box>
                                 {(() => {
@@ -3021,7 +3051,7 @@ export const StaffProfilePage = () => {
                                         return (
                                             <Box key={`mandatory-${month}`}>
                                                 <Divider
-                                                    label={<Text fw={700} c="brandBlue.6" size="sm" tt="uppercase">MANDATORY & ADDITIONAL - MONTH {month}</Text>}
+                                                    label={<Text fw={700} c="brandBlue.6" size="sm">Due within {month} month{month === 1 ? '' : 's'} of joining</Text>}
                                                     labelPosition="left"
                                                     mb="md"
                                                 />
@@ -3340,9 +3370,9 @@ export const StaffProfilePage = () => {
                                                                     signatureDate: new Date().toISOString().split('T')[0],
                                                                     actionPlanName: profile ? `${profile.firstName || ''} ${profile.lastName || ''}`.trim() : '',
                                                                     actionPlanItems: value === '1st Year Appraisal' || value === 'Second Year Appraisal' ? [
-                                                                        { keyArea: 'Training on', actionPlan: 'Lets Care All Care- Coordinator/ HR Team by registering Appraisee with ILC', targetDate: '' },
-                                                                        { keyArea: 'Training on', actionPlan: 'Lets Care All Care- Coordinator/ HR Team by registering Appraisee with ILC', targetDate: '' },
-                                                                        { keyArea: 'Training on', actionPlan: 'Lets Care All Care- Coordinator/ HR Team by registering Appraisee with ILC', targetDate: '' },
+                                                                        { keyArea: 'Training on', actionPlan: 'Lets Care All Care- Coordinator/ HR Team by registering Appraisee with Inspire London College (ILC)', targetDate: '' },
+                                                                        { keyArea: 'Training on', actionPlan: 'Lets Care All Care- Coordinator/ HR Team by registering Appraisee with Inspire London College (ILC)', targetDate: '' },
+                                                                        { keyArea: 'Training on', actionPlan: 'Lets Care All Care- Coordinator/ HR Team by registering Appraisee with Inspire London College (ILC)', targetDate: '' },
                                                                         { keyArea: 'Striving for personal development', actionPlan: 'By Appraisee', targetDate: 'Next Appraisal' },
                                                                         { keyArea: 'Taking personal responsibility to resolve problems', actionPlan: 'By Appraisee', targetDate: 'Next Appraisal' },
                                                                         { keyArea: 'Understanding the way people really feel', actionPlan: 'By Appraisee', targetDate: 'Next Appraisal' },
@@ -3558,7 +3588,7 @@ export const StaffProfilePage = () => {
                                                 }
                                             }}
                                         >
-                                            Enrollment & Completion
+                                            Enrolment & Completion
                                         </Tabs.Tab>
                                     </Tabs.List>
 
@@ -3668,9 +3698,9 @@ export const StaffProfilePage = () => {
                                     <Tabs.Panel value="enrollment">
                                         <Paper p="xl" radius="xl" style={{ background: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(10px)' }}>
                                             <Stack gap="lg">
-                                                <Title order={4} size={20} fw={800} c="dark.8">Enrollment and Completion Report</Title>
+                                                <Title order={4} size={20} fw={800} c="dark.8">Enrolment and Completion Report</Title>
                                                 <Text size="sm" c="dimmed">
-                                                    This report shows all courses in the training plan with their enrollment dates and completion status.
+                                                    This report shows all courses in the training plan with their enrolment dates and completion status.
                                                 </Text>
                                                 <Group align="flex-end" gap="md" wrap="wrap">
                                                     <Group gap="sm">
@@ -3730,7 +3760,7 @@ export const StaffProfilePage = () => {
                         disabled={!selectedSubModule}
                         onClick={confirmSubModuleEnrollment}
                     >
-                        Save Enrollment
+                        Save Enrolment
                     </Button>
                 </Group>
             </Modal>
@@ -3817,7 +3847,7 @@ export const StaffProfilePage = () => {
                                         Staff: {staffName} | ID: {profile?.lcaNumber || profile?.ilccsNumber || 'N/A'}
                                     </Text>
                                     <Text fz={20} fw={500} c="gray" style={{ transform: 'rotate(-45deg)', mt: 100 }}>
-                                        {new Date().toLocaleString()}
+                                        {formatDateTime(new Date())}
                                     </Text>
                                 </Box>
                             )}
@@ -3883,7 +3913,7 @@ export const StaffProfilePage = () => {
                         leftSection={<Briefcase size={16} />}
                     />
                     <TextInput
-                        label="Company/Organization"
+                        label="Company/Organisation"
                         placeholder="Company name"
                         value={referenceFormData.company}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, company: e.target.value })}
@@ -3894,9 +3924,17 @@ export const StaffProfilePage = () => {
                         placeholder="referee@example.com"
                         type="email"
                         value={referenceFormData.email}
-                        onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}
+                        onChange={(e) => {
+                            setReferenceFormData({ ...referenceFormData, email: e.target.value });
+                            setRefCompanyEmailConfirmed(false);
+                        }}
                         required
                         leftSection={<Mail size={16} />}
+                    />
+                    <CompanyEmailConfirm
+                        email={referenceFormData.email}
+                        checked={refCompanyEmailConfirmed}
+                        onChange={setRefCompanyEmailConfirmed}
                     />
                     <TextInput
                         label="Phone Number"
@@ -3934,6 +3972,14 @@ export const StaffProfilePage = () => {
                                     });
                                     return;
                                 }
+                                if (isCompanyEmail(referenceFormData.email) && !refCompanyEmailConfirmed) {
+                                    notifications.show({
+                                        title: 'Confirmation needed',
+                                        message: 'Please confirm that this referee is independent of the company.',
+                                        color: 'orange',
+                                    });
+                                    return;
+                                }
                                 setReferenceLoading(true);
                                 try {
                                     const token = localStorage.getItem('token');
@@ -3953,6 +3999,7 @@ export const StaffProfilePage = () => {
                                             relationship: referenceFormData.position,
                                             yearsKnown: referenceFormData.notes,
                                             message: referenceFormData.notes,
+                                            companyEmailConfirmed: refCompanyEmailConfirmed || undefined,
                                         },
                                         {
                                             headers: { Authorization: `Bearer ${token}` },
@@ -4032,7 +4079,7 @@ export const StaffProfilePage = () => {
                     />
                     <TextInput
                         label="Relationship"
-                        placeholder="e.g., Friend, Colleague, Neighbor"
+                        placeholder="e.g., Friend, Colleague, Neighbour"
                         value={referenceFormData.relationship}
                         onChange={(e) => setReferenceFormData({ ...referenceFormData, relationship: e.target.value })}
                         required
@@ -4042,9 +4089,17 @@ export const StaffProfilePage = () => {
                         placeholder="referee@example.com"
                         type="email"
                         value={referenceFormData.email}
-                        onChange={(e) => setReferenceFormData({ ...referenceFormData, email: e.target.value })}
+                        onChange={(e) => {
+                            setReferenceFormData({ ...referenceFormData, email: e.target.value });
+                            setRefCompanyEmailConfirmed(false);
+                        }}
                         required
                         leftSection={<Mail size={16} />}
+                    />
+                    <CompanyEmailConfirm
+                        email={referenceFormData.email}
+                        checked={refCompanyEmailConfirmed}
+                        onChange={setRefCompanyEmailConfirmed}
                     />
                     <TextInput
                         label="Phone Number"
@@ -4083,6 +4138,14 @@ export const StaffProfilePage = () => {
                                     });
                                     return;
                                 }
+                                if (isCompanyEmail(referenceFormData.email) && !refCompanyEmailConfirmed) {
+                                    notifications.show({
+                                        title: 'Confirmation needed',
+                                        message: 'Please confirm that this referee is independent of the company.',
+                                        color: 'orange',
+                                    });
+                                    return;
+                                }
                                 setReferenceLoading(true);
                                 try {
                                     const token = localStorage.getItem('token');
@@ -4102,6 +4165,7 @@ export const StaffProfilePage = () => {
                                             relationship: referenceFormData.relationship,
                                             yearsKnown: referenceFormData.notes,
                                             message: referenceFormData.notes,
+                                            companyEmailConfirmed: refCompanyEmailConfirmed || undefined,
                                         },
                                         {
                                             headers: { Authorization: `Bearer ${token}` },
@@ -4489,7 +4553,7 @@ export const StaffProfilePage = () => {
                         <Paper p={0} radius="lg" withBorder style={{ border: '3px solid #267FBA', overflow: 'hidden' }}>
                             <Box style={{ background: 'linear-gradient(135deg, #139639 0%, #267FBA 100%)', padding: '22px 28px' }}>
                                 <Text size="xl" fw={900} c="white" tt="uppercase">Lets Care All</Text>
-                                <Text size="lg" fw={800} c="white" mt={4}>Annual Performance & Development – Self Review</Text>
+                                <Text size="lg" fw={800} c="white" mt={4}>Annual Performance & Development Self Review</Text>
                             </Box>
                             <Box p="xl">
                                 {(() => {
@@ -4525,7 +4589,7 @@ export const StaffProfilePage = () => {
                                     };
                                     return (
                                         <>
-                                <Text size="sm" fw={700} mb="md">SELF REVIEW — please provide examples to the questions where possible</Text>
+                                <Text size="sm" fw={700} mb="md">SELF REVIEW please provide examples to the questions where possible</Text>
                                 <SimpleGrid cols={{ base: 1, sm: 2 }} mb="md">
                                     <TextInput label="Staff Name" required value={selfReviewData.staffName} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, staffName: e.target.value }))} />
                                     <TextInput label="Appraiser" value={selfReviewData.appraiser} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, appraiser: e.target.value }))} />
@@ -4670,10 +4734,10 @@ export const StaffProfilePage = () => {
                                 ) : (
                                     <>
                                 <Select label="Recommended rating" mb="md" data={[
-                                    { value: 'LEVEL 1', label: 'LEVEL 1 — Exceeded Expectations' },
-                                    { value: 'LEVEL 2', label: 'LEVEL 2 — Consistently Achieved Objectives' },
-                                    { value: 'LEVEL 3', label: 'LEVEL 3 — Met Expectations' },
-                                    { value: 'LEVEL 4', label: 'LEVEL 4 — Not Acceptable' },
+                                    { value: 'LEVEL 1', label: 'LEVEL 1 Exceeded Expectations' },
+                                    { value: 'LEVEL 2', label: 'LEVEL 2 Consistently Achieved Objectives' },
+                                    { value: 'LEVEL 3', label: 'LEVEL 3 Met Expectations' },
+                                    { value: 'LEVEL 4', label: 'LEVEL 4 Not Acceptable' },
                                 ]} value={form3Data.rating} onChange={v => setForm3Data(p => ({ ...p, rating: v || '' }))} />
                                 <Stack gap={6}>
                                     <Text size="sm"><b>Level 1 = Exceeded Expectations.</b> Achievements consistently exceeded expectations and objectives or requirements.</Text>
@@ -5039,19 +5103,19 @@ export const StaffProfilePage = () => {
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, appraiserDate: e.target.value }))} />
                                 </SimpleGrid>
 
-                                <Textarea label="Current Business Needs — set out the current priorities as identified in the business plan and highlight those that the Appraisee can make a contribution towards achieving." minRows={3} mb="md"
+                                <Textarea label="Current Business Needs set out the current priorities as identified in the business plan and highlight those that the Appraisee can make a contribution towards achieving." minRows={3} mb="md"
                                     value={firstYearAppraisalData.currentBusinessNeeds} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, currentBusinessNeeds: e.target.value }))} />
                                 <Textarea label="Record of gathered information relevant to the appraisal" minRows={3} mb="md"
                                     value={firstYearAppraisalData.gatheredInformation} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, gatheredInformation: e.target.value }))} />
-                                <Textarea label="Current Performance — key strengths" minRows={3} mb="md"
+                                <Textarea label="Current Performance key strengths" minRows={3} mb="md"
                                     value={firstYearAppraisalData.currentPerformanceStrengths} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, currentPerformanceStrengths: e.target.value }))} />
 
                                 {/* ── Appraiser Objectives ── */}
                                 <Text fw={700} size="sm" mb="xs" mt="lg" c="#139639">
-                                    Objectives agreed (Objective / Measure / Score 1–5 / Comment)
+                                    Objectives agreed (Objective / Measure / Score 1-5 / Comment)
                                 </Text>
                                 {(firstYearAppraisalData.appraiserObjectives || []).map((obj, idx) => (
                                     <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} key={idx} mb="xs">
@@ -5183,7 +5247,7 @@ export const StaffProfilePage = () => {
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, training3How: e.target.value }))} />
                                 </SimpleGrid>
 
-                                <Textarea label="Job Description — changes/amendments" minRows={2} mb="md"
+                                <Textarea label="Job Description changes/amendments" minRows={2} mb="md"
                                     value={firstYearAppraisalData.jobDescriptionChanges} readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, jobDescriptionChanges: e.target.value }))} />
                                 <Textarea label="Interview Notes" minRows={4} mb="md"
@@ -5565,7 +5629,7 @@ export const StaffProfilePage = () => {
                                     {/* Grading Instruction */}
                                     <Box mb="lg" p="sm" style={{ background: 'linear-gradient(135deg, #e3f0f8 0%, #e6f5eb 100%)', borderRadius: '8px', border: '1px solid #b8d4ea' }}>
                                         <Text size="sm" fw={700} c="#139639" ta="center">
-                                            {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1–4 (1 poor, 2 below average, 3 good and 4 excellent)'}
+                                            {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1-4 (1 poor, 2 below average, 3 good and 4 excellent)'}
                                         </Text>
                                     </Box>
 
@@ -5596,18 +5660,22 @@ export const StaffProfilePage = () => {
                                         ]).map((item) => (
                                             <Box key={item.label} p="md" style={{ border: '1px solid #139639', borderRadius: '8px' }}>
                                                 <Text size="sm" fw={700} c="#333" mb={8}>{item.label}</Text>
-                                                <Group gap={6}>
-                                                    {['1','2','3','4'].map(g => (
-                                                        <Box key={g} style={{
+                                                {item.grade ? (
+                                                    <Group gap={6}>
+                                                        <Box style={{
                                                             width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                            background: item.grade === g ? (g === '4' ? '#267FBA' : g === '3' ? '#139639' : g === '2' ? '#F57C00' : '#C62828') : '#f0f0f0',
-                                                            color: item.grade === g ? 'white' : '#666', fontWeight: 800, fontSize: '14px',
-                                                            border: item.grade === g ? 'none' : '1px solid #ddd'
+                                                            background: item.grade === '4' ? '#267FBA' : item.grade === '3' ? '#139639' : item.grade === '2' ? '#F57C00' : '#C62828',
+                                                            color: 'white', fontWeight: 800, fontSize: '14px',
                                                         }}>
-                                                            {g}
+                                                            {item.grade}
                                                         </Box>
-                                                    ))}
-                                                </Group>
+                                                        <Text size="sm" c="dimmed">
+                                                            {item.grade === '1' ? 'Poor' : item.grade === '2' ? 'Below average' : item.grade === '3' ? 'Good' : item.grade === '4' ? 'Excellent' : ''}
+                                                        </Text>
+                                                    </Group>
+                                                ) : (
+                                                    <Text size="sm" c="dimmed">Not graded</Text>
+                                                )}
                                                 {item.comment && (
                                                     <Box mt="xs">
                                                         <Text fw={600} size="sm" mb={4} c="dimmed">{getEmploymentReviewLayout(reviewFormSubType)?.reasonLabel || 'Comments from the reviewer:'}</Text>
@@ -5619,11 +5687,15 @@ export const StaffProfilePage = () => {
                                     </SimpleGrid>
 
                                     {/* Recommended for Further Review */}
-                                    <Box p="md" mb="lg" style={{ border: `2px solid ${reviewFormData.recommendedForReview === 'YES' ? '#267FBA' : reviewFormData.recommendedForReview === 'NO' ? '#C62828' : '#139639'}`, borderRadius: '8px', background: reviewFormData.recommendedForReview === 'YES' ? '#f1f8f1' : reviewFormData.recommendedForReview === 'NO' ? '#fff5f5' : 'white' }}>
+                                    <Box p="md" mb="lg" style={{ border: '2px solid #139639', borderRadius: '8px', background: 'white' }}>
                                         <Text size="sm" fw={800} c="#333" mb={6}>{getEmploymentReviewLayout(reviewFormSubType)?.recommendLabel || DEFAULT_RECOMMEND_LABEL}</Text>
-                                        <Badge size="lg" variant="filled" color={reviewFormData.recommendedForReview === 'YES' ? 'green' : reviewFormData.recommendedForReview === 'NO' ? 'red' : 'gray'}>
-                                            {reviewFormData.recommendedForReview || 'Not specified'}
-                                        </Badge>
+                                        <Text size="md" fw={700}>
+                                            {reviewFormData.recommendedForReview === 'YES'
+                                                ? 'Yes'
+                                                : reviewFormData.recommendedForReview === 'NO'
+                                                    ? 'No'
+                                                    : 'Not specified'}
+                                        </Text>
                                         {(reviewFormData.reviewReasons || getEmploymentReviewLayout(reviewFormSubType)) && (
                                             <Box mt="md" p="sm" style={{ background: 'rgba(255,255,255,0.8)', borderRadius: '6px', borderLeft: '3px solid #139639' }}>
                                                 <Text size="xs" fw={700} c="#139639" mb={4}>{getEmploymentReviewLayout(reviewFormSubType)?.reasonsLabel || 'State reasons, and period of review:'}</Text>
@@ -6219,17 +6291,17 @@ export const StaffProfilePage = () => {
                                             {/* Grading Instruction */}
                                             <Box mb="md" p="sm" style={{ background: 'linear-gradient(135deg, #e3f0f8 0%, #e6f5eb 100%)', borderRadius: '8px', border: '1px solid #b8d4ea' }}>
                                                 <Text size="sm" fw={700} c="#139639" ta="center">
-                                                    {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1–4 (1 poor, 2 below average, 3 good and 4 excellent)'}
+                                                    {getEmploymentReviewLayout(reviewFormSubType)?.instruction || 'For the following areas please grade each section from 1-4 (1 poor, 2 below average, 3 good and 4 excellent)'}
                                                 </Text>
                                             </Box>
 
                                             {(() => {
                                                 const layout = getEmploymentReviewLayout(reviewFormSubType);
                                                 const gradeOptions = [
-                                                    { value: '1', label: '1 – Poor' },
-                                                    { value: '2', label: '2 – Below Average' },
-                                                    { value: '3', label: '3 – Good' },
-                                                    { value: '4', label: '4 – Excellent' },
+                                                    { value: '1', label: '1 Poor' },
+                                                    { value: '2', label: '2 Below Average' },
+                                                    { value: '3', label: '3 Good' },
+                                                    { value: '4', label: '4 Excellent' },
                                                 ];
                                                 const reasonLabel = layout?.reasonLabel || 'Comments from the reviewer:';
                                                 const fields = layout ? layout.grades : [
@@ -6293,14 +6365,20 @@ export const StaffProfilePage = () => {
 
                                             <Divider my="md" color="#267FBA" size="sm" />
 
-                                            <Select
-                                                label={getEmploymentReviewLayout(reviewFormSubType)?.recommendLabel || DEFAULT_RECOMMEND_LABEL}
-                                                value={reviewFormData.recommendedForReview}
-                                                onChange={(value) => setReviewFormData({ ...reviewFormData, recommendedForReview: value || '' })}
-                                                data={['YES', 'NO']}
-                                                mb="md"
-                                                styles={{ label: { color: '#267FBA', fontWeight: 700 } }}
-                                            />
+                                            <Box mb="md">
+                                                <Text size="sm" fw={700} c="#267FBA" mb={6}>
+                                                    {getEmploymentReviewLayout(reviewFormSubType)?.recommendLabel || DEFAULT_RECOMMEND_LABEL}
+                                                </Text>
+                                                <SegmentedControl
+                                                    fullWidth
+                                                    value={reviewFormData.recommendedForReview || ''}
+                                                    onChange={(value) => setReviewFormData({ ...reviewFormData, recommendedForReview: value || '' })}
+                                                    data={[
+                                                        { label: 'Yes', value: 'YES' },
+                                                        { label: 'No', value: 'NO' },
+                                                    ]}
+                                                />
+                                            </Box>
                                             {(getEmploymentReviewLayout(reviewFormSubType) || reviewFormData.recommendedForReview === 'YES') && (
                                                 <Textarea
                                                     label={getEmploymentReviewLayout(reviewFormSubType)?.reasonsLabel || 'State reasons, and period of review:'}

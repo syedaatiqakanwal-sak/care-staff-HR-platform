@@ -272,7 +272,7 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                                 Add new staff member
                             </Title>
                             <Text size="xs" mt={4} style={{ color: BRAND_LABEL, lineHeight: 1.4 }}>
-                                Create an internal staff account (not public self-registration).
+                                Add a new staff member to Lets Care All
                             </Text>
                         </Box>
                     </Group>
@@ -434,6 +434,7 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                                 <PasswordInput
                                     label="Initial password"
                                     description="Uppercase, lowercase, number, and special character required"
+                                    inputWrapperOrder={['label', 'input', 'description', 'error']}
                                     value={form.password}
                                     onChange={(e) => setField('password', e.target.value)}
                                     styles={inputStyles}

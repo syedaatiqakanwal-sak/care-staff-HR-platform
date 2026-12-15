@@ -56,7 +56,7 @@ function formatDate(iso: string | null | undefined): string {
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-      hour12: false,
+      hour12: true,
     });
   } catch {
     return iso;

@@ -217,8 +217,8 @@ export class HrDashboardService {
           )
         `,
       ),
-      // Due counts align with schedule notifications: incomplete forms with
-      // dateOfReview on or before today (due today + overdue).
+      // Due counts match the schedule dashboard type cards: incomplete forms with
+      // dateOfReview on or before today in Europe/London (due today + overdue).
       this.safeCount(
         'reviewsDue',
         `
@@ -226,7 +226,7 @@ export class HrDashboardService {
         FROM review_forms rf
         WHERE rf."formType" = 'review'
           AND rf."dateOfReview" IS NOT NULL
-          AND rf."dateOfReview" <= CURRENT_DATE
+          AND rf."dateOfReview" <= (timezone('Europe/London', now()))::date
           AND (
             rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
             OR (
@@ -243,7 +243,7 @@ export class HrDashboardService {
         FROM review_forms rf
         WHERE rf."formType" = 'supervision'
           AND rf."dateOfReview" IS NOT NULL
-          AND rf."dateOfReview" <= CURRENT_DATE
+          AND rf."dateOfReview" <= (timezone('Europe/London', now()))::date
           AND (
             rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
             OR (
@@ -260,7 +260,7 @@ export class HrDashboardService {
         FROM review_forms rf
         WHERE rf."formType" = 'appraisal'
           AND rf."dateOfReview" IS NOT NULL
-          AND rf."dateOfReview" <= CURRENT_DATE
+          AND rf."dateOfReview" <= (timezone('Europe/London', now()))::date
           AND (
             rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
             OR (
@@ -431,7 +431,7 @@ export class HrDashboardService {
           SELECT 1 FROM review_forms rf
           WHERE rf."staffId" = sp.id AND rf."formType" = 'review'
             AND rf."dateOfReview" IS NOT NULL
-            AND rf."dateOfReview" <= CURRENT_DATE
+            AND rf."dateOfReview" <= (timezone('Europe/London', now()))::date
             AND (
               rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
               OR (
@@ -444,7 +444,7 @@ export class HrDashboardService {
           SELECT 1 FROM review_forms rf
           WHERE rf."staffId" = sp.id AND rf."formType" = 'supervision'
             AND rf."dateOfReview" IS NOT NULL
-            AND rf."dateOfReview" <= CURRENT_DATE
+            AND rf."dateOfReview" <= (timezone('Europe/London', now()))::date
             AND (
               rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
               OR (
@@ -457,7 +457,7 @@ export class HrDashboardService {
           SELECT 1 FROM review_forms rf
           WHERE rf."staffId" = sp.id AND rf."formType" = 'appraisal'
             AND rf."dateOfReview" IS NOT NULL
-            AND rf."dateOfReview" <= CURRENT_DATE
+            AND rf."dateOfReview" <= (timezone('Europe/London', now()))::date
             AND (
               rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
               OR (
