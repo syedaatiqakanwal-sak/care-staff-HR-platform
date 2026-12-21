@@ -35,6 +35,7 @@ import {
   ATTENDANCE_STATUS_OPTIONS,
   LEAVE_TYPE_OPTIONS,
 } from '../../types/attendance';
+import { UkDateInput } from '../UkDateInput';
 
 const BRAND_GREEN = '#139639';
 const BRAND_BLUE = '#267FBA';
@@ -430,15 +431,13 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
                   onChange={(v) => setLeaveType((v as LeaveType) || 'ANNUAL')}
                 />
                 <Group grow align="flex-start">
-                  <TextInput
+                  <UkDateInput
                     label="Start date"
-                    type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.currentTarget.value)}
                   />
-                  <TextInput
+                  <UkDateInput
                     label="End date"
-                    type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.currentTarget.value)}
                   />
@@ -481,9 +480,8 @@ export function LeaveAttendanceTab({ profile }: LeaveAttendanceTabProps) {
               </Group>
               <Stack gap="sm">
                 <Group grow align="flex-start">
-                  <TextInput
+                  <UkDateInput
                     label="Date"
-                    type="date"
                     value={attDate}
                     onChange={(e) => setAttDate(e.currentTarget.value)}
                   />

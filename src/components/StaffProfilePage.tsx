@@ -115,6 +115,7 @@ import {
     fetchAuthorizedImageObjectUrl,
     profilePictureRequestPath,
 } from '../utils/authImage';
+import { UkDateInput } from './UkDateInput';
 
 const appraisalWrapTextareaStyles = {
     input: {
@@ -159,8 +160,7 @@ const DateEditableCell = ({ date, onSave, isAdmin }: { date: string | null, onSa
 
     return (
         <Group gap={4} wrap="nowrap" align="center">
-            <TextInput
-                type="date"
+            <UkDateInput
                 variant={isDirty ? "default" : "unstyled"}
                 size="sm"
                 value={value}
@@ -1602,6 +1602,7 @@ export const StaffProfilePage = () => {
                 passportNumber: data.passportNumber?.trim() || null,
                 passportIssuingAuthority: data.passportIssuingAuthority?.trim() || null,
                 passportExpiry: toDateOrNull(data.passportExpiry),
+                passportIssueDate: toDateOrNull(data.passportIssueDate),
                 isUkNational: data.isUkNational ?? null,
                 isEeaNational: data.isEeaNational ?? null,
                 visaType: data.visaType?.trim() || null,
@@ -3560,7 +3561,7 @@ export const StaffProfilePage = () => {
                                                 }
                                             }}
                                         >
-                                            Reports
+                                            Monthly Report
                                         </Tabs.Tab>
                                         <Tabs.Tab 
                                             value="yearly" 
@@ -4281,7 +4282,7 @@ export const StaffProfilePage = () => {
                                         onChange={e => setReviewFormData(p => ({ ...p, supervisorName: e.target.value }))} />
                                 </SimpleGrid>
                                 <SimpleGrid cols={{ base: 1, sm: 2 }} mb="lg">
-                                    <TextInput label="Date" type="date" required value={reviewFormData.supervisionDate}
+                                    <UkDateInput label="Date" required value={reviewFormData.supervisionDate}
                                         readOnly={isViewMode && !isAdmin}
                                         onChange={e => setReviewFormData(p => ({ ...p, supervisionDate: e.target.value }))} />
                                     {reviewFormSubType !== '2nd Year 6th Month' && (
@@ -4409,7 +4410,7 @@ export const StaffProfilePage = () => {
                                                         }}
                                                     />
                                                 )}
-                                                <TextInput label="Date" type="date" size="sm" mt="xs" value={reviewFormData.superviseeSignatureDate}
+                                                <UkDateInput label="Date" size="sm" mt="xs" value={reviewFormData.superviseeSignatureDate}
                                                     readOnly={isViewMode && !isAdmin}
                                                     onChange={e => setReviewFormData(p => ({ ...p, superviseeSignatureDate: e.target.value }))} />
                                             </Paper>
@@ -4432,7 +4433,7 @@ export const StaffProfilePage = () => {
                                                         )}
                                                     </>
                                                 )}
-                                                <TextInput label="Date" type="date" size="sm" mt="xs" value={reviewFormData.supervisorSignatureDate}
+                                                <UkDateInput label="Date" size="sm" mt="xs" value={reviewFormData.supervisorSignatureDate}
                                                     readOnly={!isAdmin}
                                                     onChange={e => setReviewFormData(p => ({ ...p, supervisorSignatureDate: e.target.value }))} />
                                             </Paper>
@@ -4594,7 +4595,7 @@ export const StaffProfilePage = () => {
                                     <TextInput label="Staff Name" required value={selfReviewData.staffName} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, staffName: e.target.value }))} />
                                     <TextInput label="Appraiser" value={selfReviewData.appraiser} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, appraiser: e.target.value }))} />
                                     <TextInput label="Job Title" value={selfReviewData.jobTitle} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, jobTitle: e.target.value }))} />
-                                    <TextInput label="Date" type="date" value={selfReviewData.date} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, date: e.target.value }))} />
+                                    <UkDateInput label="Date" value={selfReviewData.date} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, date: e.target.value }))} />
                                 </SimpleGrid>
                                 <Text fw={800} c="#139639" mb="xs">Performance</Text>
                                 <Textarea label={q.p1} minRows={3} mb="sm" value={selfReviewData.meetResponsibilities} readOnly={isViewMode && !isAdmin} onChange={e => setSelfReviewData(p => ({ ...p, meetResponsibilities: e.target.value }))} />
@@ -4620,7 +4621,7 @@ export const StaffProfilePage = () => {
                                     readOnly={isViewMode && !isAdmin}
                                     onChange={(name) => setSelfReviewData(p => ({ ...p, signature: name, signatureDate: p.signatureDate || new Date().toISOString().split('T')[0] }))}
                                 />
-                                <TextInput label="Date" type="date" mt="xs" maw={280} value={selfReviewData.signatureDate} onChange={e => setSelfReviewData(p => ({ ...p, signatureDate: e.target.value }))} />
+                                <UkDateInput label="Date" mt="xs" maw={280} value={selfReviewData.signatureDate} onChange={e => setSelfReviewData(p => ({ ...p, signatureDate: e.target.value }))} />
                             </Box>
                         </Paper>
                         <Group justify="flex-end" mt="xl">
@@ -4686,7 +4687,7 @@ export const StaffProfilePage = () => {
                                     <TextInput label="Staff Name" required value={form3Data.staffName} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => ({ ...p, staffName: e.target.value }))} />
                                     <TextInput label="Appraiser" value={form3Data.appraiser} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => ({ ...p, appraiser: e.target.value }))} />
                                     <TextInput label="Job Title" value={form3Data.jobTitle} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => ({ ...p, jobTitle: e.target.value }))} />
-                                    <TextInput label="Date" type="date" value={form3Data.date} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => ({ ...p, date: e.target.value }))} />
+                                    <UkDateInput label="Date" value={form3Data.date} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => ({ ...p, date: e.target.value }))} />
                                 </SimpleGrid>
                                 <Textarea label="Summarise the review discussion, noting all aspects of the discussion including responses to the questions. Provide examples of achievements or non-achievements" minRows={6} mb="lg" value={form3Data.summary} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => ({ ...p, summary: e.target.value }))} />
                                 <Text fw={800} mb="xs" c="#139639">OBJECTIVES FOR NEXT YEAR</Text>
@@ -4695,7 +4696,7 @@ export const StaffProfilePage = () => {
                                     <SimpleGrid key={idx} cols={{ base: 1, sm: 2 }} mb="sm">
                                         <Textarea label="Agreed objectives for the coming year" minRows={2} value={row.objective} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => { const objectives = [...p.objectives]; objectives[idx] = { ...objectives[idx], objective: e.target.value }; return { ...p, objectives }; })} />
                                         <Textarea label="How will this be achieved?" minRows={2} value={row.how} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => { const objectives = [...p.objectives]; objectives[idx] = { ...objectives[idx], how: e.target.value }; return { ...p, objectives }; })} />
-                                        <TextInput label="Date to be achieved" type="date" value={row.dateAchieved} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => { const objectives = [...p.objectives]; objectives[idx] = { ...objectives[idx], dateAchieved: e.target.value }; return { ...p, objectives }; })} />
+                                        <UkDateInput label="Date to be achieved" value={row.dateAchieved} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => { const objectives = [...p.objectives]; objectives[idx] = { ...objectives[idx], dateAchieved: e.target.value }; return { ...p, objectives }; })} />
                                         <Textarea label={reviewFormSubType === 'Appraisal Form 4' ? 'Evidence demonstrating achievements of objectives' : 'Evidence demonstrating achievement of objectives'} minRows={2} value={row.evidence} readOnly={isViewMode && !isAdmin} onChange={e => setForm3Data(p => { const objectives = [...p.objectives]; objectives[idx] = { ...objectives[idx], evidence: e.target.value }; return { ...p, objectives }; })} />
                                     </SimpleGrid>
                                 ))}
@@ -4705,11 +4706,11 @@ export const StaffProfilePage = () => {
                                 <SimpleGrid cols={{ base: 1, sm: 2 }} mb="lg">
                                     <Box>
                                         <ElectronicSignatureField value={form3Data.employeeSignature} readOnly={isViewMode && !isAdmin} onChange={(name) => setForm3Data(p => ({ ...p, employeeSignature: name, employeeDate: p.employeeDate || new Date().toISOString().split('T')[0] }))} />
-                                        <TextInput label="Date" type="date" mt="xs" value={form3Data.employeeDate} onChange={e => setForm3Data(p => ({ ...p, employeeDate: e.target.value }))} />
+                                        <UkDateInput label="Date" mt="xs" value={form3Data.employeeDate} onChange={e => setForm3Data(p => ({ ...p, employeeDate: e.target.value }))} />
                                     </Box>
                                     <Box>
                                         <ElectronicSignatureField value={form3Data.appraiserSignature} readOnly={isViewMode && !isAdmin} onChange={(name) => setForm3Data(p => ({ ...p, appraiserSignature: name, appraiserDate: p.appraiserDate || new Date().toISOString().split('T')[0] }))} />
-                                        <TextInput label="Date" type="date" mt="xs" value={form3Data.appraiserDate} onChange={e => setForm3Data(p => ({ ...p, appraiserDate: e.target.value }))} />
+                                        <UkDateInput label="Date" mt="xs" value={form3Data.appraiserDate} onChange={e => setForm3Data(p => ({ ...p, appraiserDate: e.target.value }))} />
                                     </Box>
                                 </SimpleGrid>
                                 <Text fw={800} mb={4}>Recommended Final Performance Rating and Review</Text>
@@ -4868,7 +4869,7 @@ export const StaffProfilePage = () => {
                                         readOnly={isViewMode && !isAdmin}
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, appraiseeJobTitle: e.target.value }))} />
                                 </SimpleGrid>
-                                <TextInput label="Date" type="date" mb="md" value={firstYearAppraisalData.appraisalDate}
+                                <UkDateInput label="Date" mb="md" value={firstYearAppraisalData.appraisalDate}
                                     readOnly={isViewMode && !isAdmin}
                                     onChange={e => setFirstYearAppraisalData(p => ({ ...p, appraisalDate: e.target.value }))} />
 
@@ -5098,7 +5099,7 @@ export const StaffProfilePage = () => {
                                     <TextInput label="Appraiser Job Title" value={firstYearAppraisalData.appraiserJobTitle}
                                         readOnly={isViewMode && !isAdmin}
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, appraiserJobTitle: e.target.value }))} />
-                                    <TextInput label="Date" type="date" value={firstYearAppraisalData.appraiserDate}
+                                    <UkDateInput label="Date" value={firstYearAppraisalData.appraiserDate}
                                         readOnly={isViewMode && !isAdmin}
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, appraiserDate: e.target.value }))} />
                                 </SimpleGrid>
@@ -5345,7 +5346,7 @@ export const StaffProfilePage = () => {
                                             )}
                                         </Paper>
                                     </SimpleGrid>
-                                    <TextInput label="Date" type="date" mt="md"
+                                    <UkDateInput label="Date" mt="md"
                                         value={firstYearAppraisalData.signatureDate} readOnly={isViewMode && !isAdmin}
                                         onChange={e => setFirstYearAppraisalData(p => ({ ...p, signatureDate: e.target.value }))} />
                                 </Box>
@@ -6023,9 +6024,8 @@ export const StaffProfilePage = () => {
                                             />
                                         </SimpleGrid>
                                         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" mb="md">
-                                            <TextInput
+                                            <UkDateInput
                                                 label="Supervision Date"
-                                                type="date"
                                                 value={reviewFormData.supervisionDate}
                                                 onChange={(e) => setReviewFormData({ ...reviewFormData, supervisionDate: e.target.value })}
                                                 required
@@ -6262,17 +6262,15 @@ export const StaffProfilePage = () => {
                                                     required
                                                     styles={{ label: { color: '#139639', fontWeight: 700 } }}
                                                 />
-                                                <TextInput
+                                                <UkDateInput
                                                     label="Start Date"
-                                                    type="date"
                                                     value={reviewFormData.startDate}
                                                     onChange={(e) => setReviewFormData({ ...reviewFormData, startDate: e.target.value })}
                                                     styles={{ label: { color: '#139639', fontWeight: 700 } }}
                                                 />
                                             </SimpleGrid>
-                                            <TextInput
+                                            <UkDateInput
                                                 label="Date of Review"
-                                                type="date"
                                                 value={reviewFormData.dateOfReview}
                                                 onChange={(e) => setReviewFormData({ ...reviewFormData, dateOfReview: e.target.value })}
                                                 required
@@ -6406,9 +6404,8 @@ export const StaffProfilePage = () => {
                                                             });
                                                         }}
                                                     />
-                                                    <TextInput
+                                                    <UkDateInput
                                                         label="Date"
-                                                        type="date"
                                                         value={reviewFormData.careStaffDate}
                                                         onChange={(e) => setReviewFormData({ ...reviewFormData, careStaffDate: e.target.value })}
                                                         mt="xs"
@@ -6427,9 +6424,8 @@ export const StaffProfilePage = () => {
                                                             });
                                                         }}
                                                     />
-                                                    <TextInput
+                                                    <UkDateInput
                                                         label="Date"
-                                                        type="date"
                                                         value={reviewFormData.reviewerDate}
                                                         onChange={(e) => setReviewFormData({ ...reviewFormData, reviewerDate: e.target.value })}
                                                         mt="xs"

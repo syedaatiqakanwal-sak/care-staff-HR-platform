@@ -227,7 +227,7 @@ export function PayrollTab({ profile }: PayrollTabProps) {
           <Group justify="space-between" wrap="wrap" gap="sm">
             <Title order={4}>Payroll information</Title>
             <Badge color="red" variant="outline">
-              Admin / HR only
+              HR only
             </Badge>
           </Group>
         </Box>

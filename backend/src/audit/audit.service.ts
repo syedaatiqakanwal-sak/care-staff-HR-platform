@@ -18,6 +18,8 @@ export type AuditLogQuery = {
   entityType?: string;
   entityId?: string;
   userId?: string;
+  staffName?: string;
+  userName?: string;
   action?: string;
   from?: string;
   to?: string;
@@ -59,6 +61,93 @@ export class AuditService {
     }
     if (query.userId) {
       qb.andWhere('a.userId = :userId', { userId: query.userId });
+    }
+    if (query.staffName?.trim()) {
+      qb.andWhere(
+        `(
+          EXISTS (
+            SELECT 1
+            FROM staff_profiles sp
+            WHERE (
+              sp."firstName" ILIKE :staffName
+              OR COALESCE(sp."lastName", '') ILIKE :staffName
+              OR CONCAT_WS(' ', sp."firstName", sp."lastName") ILIKE :staffName
+            )
+            AND (
+              (a."entityType" = 'user' AND a."entityId" = sp."userId")
+              OR (
+                a."entityType" = 'staff_document'
+                AND (
+                  a."entityId" = sp.id
+                  OR EXISTS (
+                    SELECT 1 FROM staff_documents d
+                    WHERE d.id = a."entityId" AND d."staffId" = sp.id
+                  )
+                )
+              )
+              OR (
+                a."entityType" = 'payroll_info'
+                AND (
+                  a."entityId" = sp.id
+                  OR EXISTS (
+                    SELECT 1 FROM payroll_info p
+                    WHERE p.id = a."entityId" AND p."staffId" = sp.id
+                  )
+                )
+              )
+              OR (
+                a."entityType" = 'hr_case_note'
+                AND (
+                  a."entityId" = sp.id
+                  OR EXISTS (
+                    SELECT 1 FROM hr_case_notes n
+                    WHERE n.id = a."entityId" AND n."staffId" = sp.id
+                  )
+                )
+              )
+              OR (
+                a."entityType" = 'leave_record'
+                AND EXISTS (
+                  SELECT 1 FROM leave_records l
+                  WHERE l.id = a."entityId" AND l."staffId" = sp.id
+                )
+              )
+              OR (
+                a."entityType" = 'reference'
+                AND EXISTS (
+                  SELECT 1 FROM "references" r
+                  WHERE r.id = a."entityId" AND r."staffId" = sp.id
+                )
+              )
+            )
+          )
+          OR a.summary ILIKE :staffName
+        )`,
+        { staffName: `%${query.staffName.trim()}%` },
+      );
+    }
+    if (query.userName?.trim()) {
+      qb.andWhere(
+        `(
+          EXISTS (
+            SELECT 1
+            FROM staff_profiles sp
+            WHERE sp."userId" = a."userId"
+              AND (
+                sp."firstName" ILIKE :userName
+                OR COALESCE(sp."lastName", '') ILIKE :userName
+                OR CONCAT_WS(' ', sp."firstName", sp."lastName") ILIKE :userName
+              )
+          )
+          OR EXISTS (
+            SELECT 1
+            FROM users u
+            WHERE u.id = a."userId"
+              AND u.email ILIKE :userName
+          )
+        )`,
+        { userName: `%${query.userName.trim()}%` },
+      );
     }
     if (query.action) {
       qb.andWhere('a.action = :action', { action: query.action });

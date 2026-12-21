@@ -115,7 +115,6 @@ const CourseList = ({ category, selectedMonth, courses, onSelect, onEdit, onDele
                             </Group>
                         </Group>
                         <Title order={5} mb={2} size={18} fw={800} c="white">{displayCourseTitle(course.title)}</Title>
-                        <Text size="xs" c="white" opacity={0.8} fw={600}>{course.provider}</Text>
                         {course.subModules && course.subModules.length > 0 && (
                             <Badge mt={4} size="xs" variant="filled" style={{ background: 'rgba(255,255,255,0.2)', color: 'white' }}>
                                 {course.subModules.length} Modules Available

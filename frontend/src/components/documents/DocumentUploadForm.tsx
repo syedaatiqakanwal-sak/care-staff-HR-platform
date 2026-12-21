@@ -16,6 +16,7 @@ import {
   FURTHER_DOCUMENT_TYPE_OPTIONS,
   type StaffDocumentType,
 } from '../../types/documents';
+import { UkDateInput } from '../UkDateInput';
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const ACCEPT =
@@ -40,6 +41,12 @@ interface DocumentUploadFormProps {
   fixedType?: StaffDocumentType;
   /** When uploading a passport, store/link this number on the document notes and profile. */
   linkedPassportNumber?: string;
+  /** Passport issue date from profile (used when hideDates is set). */
+  linkedIssueDate?: string;
+  /** Passport expiry date from profile (used when hideDates is set). */
+  linkedExpiryDate?: string;
+  /** Hide issue/expiry inputs (passport dates live on the profile form instead). */
+  hideDates?: boolean;
   /** Called after a successful passport upload with the expiry date (YYYY-MM-DD). */
   onLinkedDatesSaved?: (expiryDate: string | null) => void;
 }
@@ -49,6 +56,9 @@ export function DocumentUploadForm({
   onUploaded,
   fixedType,
   linkedPassportNumber,
+  linkedIssueDate,
+  linkedExpiryDate,
+  hideDates = false,
   onLinkedDatesSaved,
 }: DocumentUploadFormProps) {
   const [documentType, setDocumentType] = useState<StaffDocumentType | null>(fixedType ?? null);
@@ -59,6 +69,8 @@ export function DocumentUploadForm({
   const [uploading, setUploading] = useState(false);
 
   const isPassport = (fixedType ?? documentType) === 'PASSPORT';
+  const effectiveIssueDate = hideDates ? (linkedIssueDate || '') : issueDate;
+  const effectiveExpiryDate = hideDates ? (linkedExpiryDate || '') : expiryDate;
 
   const handleFilePick = (picked: File | null) => {
     if (!picked) {
@@ -99,7 +111,7 @@ export function DocumentUploadForm({
       });
       return;
     }
-    if (isPassport && (!issueDate || !expiryDate)) {
+    if (isPassport && !hideDates && (!effectiveIssueDate || !effectiveExpiryDate)) {
       notifications.show({
         title: 'Dates required',
         message: 'Enter Issue date and Expiry date for the passport upload.',
@@ -112,8 +124,8 @@ export function DocumentUploadForm({
     const form = new FormData();
     form.append('file', file);
     form.append('documentType', selectedType);
-    if (issueDate) form.append('issueDate', issueDate);
-    if (expiryDate) form.append('expiryDate', expiryDate);
+    if (effectiveIssueDate) form.append('issueDate', effectiveIssueDate);
+    if (effectiveExpiryDate) form.append('expiryDate', effectiveExpiryDate);
 
     const noteParts: string[] = [];
     if (isPassport && linkedPassportNumber?.trim()) {
@@ -133,18 +145,19 @@ export function DocumentUploadForm({
         maxContentLength: MAX_UPLOAD_BYTES,
       });
 
-      // Sync passport expiry onto staff profile (linked with passport number + dates)
-      if (isPassport && expiryDate) {
+      // Sync passport dates onto staff profile when they were entered on this upload form
+      if (isPassport && !hideDates && (effectiveIssueDate || effectiveExpiryDate)) {
         try {
           await axios.put(
             `/api/v1/staff/${targetUserId}`,
             {
               passportNumber: linkedPassportNumber?.trim() || undefined,
-              passportExpiry: expiryDate,
+              ...(effectiveIssueDate ? { passportIssueDate: effectiveIssueDate } : {}),
+              ...(effectiveExpiryDate ? { passportExpiry: effectiveExpiryDate } : {}),
             },
             { headers: { Authorization: `Bearer ${token}` } },
           );
-          onLinkedDatesSaved?.(expiryDate);
+          onLinkedDatesSaved?.(effectiveExpiryDate || null);
         } catch {
           // Document uploaded; profile sync failure is non-fatal
         }
@@ -189,22 +202,22 @@ export function DocumentUploadForm({
           clearable
         />
       )}
-      <Group grow>
-        <TextInput
-          label="Issue date"
-          type="date"
-          value={issueDate}
-          onChange={(e) => setIssueDate(e.currentTarget.value)}
-          required={isPassport}
-        />
-        <TextInput
-          label="Expiry date"
-          type="date"
-          value={expiryDate}
-          onChange={(e) => setExpiryDate(e.currentTarget.value)}
-          required={isPassport}
-        />
-      </Group>
+      {!hideDates && (
+        <Group grow>
+          <UkDateInput
+            label="Issue date"
+            value={issueDate}
+            onChange={(e) => setIssueDate(e.currentTarget.value)}
+            required={isPassport}
+          />
+          <UkDateInput
+            label="Expiry date"
+            value={expiryDate}
+            onChange={(e) => setExpiryDate(e.currentTarget.value)}
+            required={isPassport}
+          />
+        </Group>
+      )}
       <Textarea label="Notes" value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
       <Text size="xs" c="dimmed">
         Allowed: PDF, Word, PowerPoint, Excel, images. Max size 50 MB per file.

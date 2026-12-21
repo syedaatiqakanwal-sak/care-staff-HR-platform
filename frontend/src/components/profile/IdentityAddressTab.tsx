@@ -1,10 +1,11 @@
-import { SimpleGrid, TextInput, Group, Text, Box, Divider, Stack, Textarea, Badge, Paper, ThemeIcon, Button, Modal, LoadingOverlay, Alert, FileButton, ActionIcon, Tooltip, Center, Loader } from '@mantine/core';
+import { SimpleGrid, TextInput, Group, Text, Box, Divider, Stack, Textarea, Paper, ThemeIcon, Button, Modal, LoadingOverlay, Alert, FileButton, ActionIcon, Tooltip, Center, Loader } from '@mantine/core';
 import { Plus, Trash, MapPin, Upload, Download, AlertTriangle, Pencil, Check, X, Eye } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { notifications } from '@mantine/notifications';
 import { useDisclosure } from '@mantine/hooks';
 import axios from 'axios';
 import { AppConfirmModal } from '../AppConfirmModal';
+import { UkDateInput } from '../UkDateInput';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -381,7 +382,6 @@ export const IdentityAddressTab = ({ profile, isEditing }: IdentityAddressTabPro
                             </Box>
                         </Group>
                     </Box>
-                    <Badge color="#267FBA" size="lg" variant="gradient" gradient={{ from: 'green.6', to: 'teal', deg: 90 }} style={{ marginTop: 12 }}>Active Residence</Badge>
                 </Group>
 
                 <Box
@@ -405,17 +405,15 @@ export const IdentityAddressTab = ({ profile, isEditing }: IdentityAddressTabPro
                             autosize
                         />
                         <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                            <TextInput
+                            <UkDateInput
                                 label="Date From"
-                                type="date"
                                 value={currentDateFrom}
                                 readOnly
                                 variant="filled"
                                 radius="md"
                             />
-                            <TextInput
+                            <UkDateInput
                                 label="Date To"
-                                type="date"
                                 value={todayIso()}
                                 readOnly
                                 variant="filled"
@@ -564,17 +562,15 @@ export const IdentityAddressTab = ({ profile, isEditing }: IdentityAddressTabPro
                                             />
                                         </SimpleGrid>
                                         <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                                            <TextInput
+                                            <UkDateInput
                                                 label="Date From"
-                                                type="date"
                                                 value={editAddressForm.dateFrom}
                                                 onChange={(e) => setEditAddressForm({ ...editAddressForm, dateFrom: e.target.value })}
                                                 size="sm"
                                                 radius="md"
                                             />
-                                            <TextInput
+                                            <UkDateInput
                                                 label="Date To"
-                                                type="date"
                                                 value={editAddressForm.dateTo}
                                                 onChange={(e) => setEditAddressForm({ ...editAddressForm, dateTo: e.target.value })}
                                                 size="sm"
@@ -590,8 +586,8 @@ export const IdentityAddressTab = ({ profile, isEditing }: IdentityAddressTabPro
                                                 .join(', ')}
                                         </Text>
                                         <SimpleGrid cols={{ base: 1, sm: 2 }} mt="xs">
-                                            <TextInput label="Date From" type="date" value={addr.dateFrom?.split('T')[0] || ''} readOnly variant="filled" size="sm" radius="md" />
-                                            <TextInput label="Date To" type="date" value={addr.dateTo?.split('T')[0] || ''} readOnly variant="filled" size="sm" radius="md" />
+                                            <UkDateInput label="Date From" value={addr.dateFrom?.split('T')[0] || ''} readOnly variant="filled" size="sm" radius="md" />
+                                            <UkDateInput label="Date To" value={addr.dateTo?.split('T')[0] || ''} readOnly variant="filled" size="sm" radius="md" />
                                         </SimpleGrid>
                                     </>
                                 )}
@@ -681,15 +677,13 @@ export const IdentityAddressTab = ({ profile, isEditing }: IdentityAddressTabPro
                         />
                     </SimpleGrid>
                     <SimpleGrid cols={{ base: 1, sm: 2 }}>
-                        <TextInput
+                        <UkDateInput
                             label="Date From"
-                            type="date"
                             value={newAddress.dateFrom}
                             onChange={(e) => setNewAddress({ ...newAddress, dateFrom: e.target.value })}
                         />
-                        <TextInput
+                        <UkDateInput
                             label="Date To"
-                            type="date"
                             value={newAddress.dateTo || todayIso()}
                             onChange={(e) => setNewAddress({ ...newAddress, dateTo: e.target.value })}
                         />

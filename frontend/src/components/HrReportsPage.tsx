@@ -240,7 +240,27 @@ function complianceStatusBadge(value: unknown, isOverall = false) {
   else if (lower.includes('compliant')) color = 'green';
   else if (lower.includes('amber') || lower.includes('pending')) color = 'yellow';
   return (
-    <Badge color={color} variant="light" size={isOverall ? 'md' : 'sm'}>
+    <Badge
+      color={color}
+      variant="light"
+      size={isOverall ? 'md' : 'sm'}
+      styles={{
+        root: {
+          maxWidth: '100%',
+          height: 'auto',
+          whiteSpace: 'normal',
+          overflow: 'visible',
+          textOverflow: 'clip',
+        },
+        label: {
+          whiteSpace: 'normal',
+          overflow: 'visible',
+          textOverflow: 'clip',
+          wordBreak: 'break-word',
+          lineHeight: 1.3,
+        },
+      }}
+    >
       {text}
     </Badge>
   );
@@ -425,8 +445,8 @@ export function HrReportsPage() {
                 <Icon size={18} />
               </ThemeIcon>
               <Box style={{ flex: 1, minWidth: 0 }}>
-                <Group gap={6} wrap="wrap" align="flex-start">
-                  <Text fw={700} size="sm" c={active ? 'white' : 'dark.7'} style={{ whiteSpace: 'normal' }}>
+                <Group gap={6} wrap="nowrap" align="flex-start">
+                  <Text fw={700} size="sm" c={active ? 'white' : 'dark.7'} style={{ whiteSpace: 'normal', overflow: 'visible', flex: 1, minWidth: 0 }}>
                     {report.title}
                   </Text>
                   {count !== undefined && (
@@ -501,8 +521,8 @@ export function HrReportsPage() {
                     >
                       <Group gap={8} wrap="nowrap">
                         <Icon size={16} color={active ? '#fff' : BRAND_GREEN} />
-                        <Text size="xs" fw={700} c={active ? 'white' : 'dark.7'}>
-                          {report.title.replace(' Report', '')}
+                        <Text size="xs" fw={700} c={active ? 'white' : 'dark.7'} style={{ whiteSpace: 'normal' }}>
+                          {report.title}
                         </Text>
                         {count !== undefined && (
                           <Badge size="xs" color={active ? 'white' : 'orange'} variant="light">
@@ -599,7 +619,7 @@ export function HrReportsPage() {
                       {sortedRows.map((row, idx) => (
                         <Table.Tr key={`${row.userId ?? idx}-${idx}`}>
                           {columns.map((col) => (
-                            <Table.Td key={col.key}>
+                            <Table.Td key={col.key} style={{ whiteSpace: 'normal', overflow: 'visible' }}>
                               {col.render ? col.render(row) : cellValue(row, col.key)}
                             </Table.Td>
                           ))}

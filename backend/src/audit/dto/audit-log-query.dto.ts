@@ -16,6 +16,14 @@ export class AuditLogQueryDto {
 
   @IsOptional()
   @IsString()
+  staffName?: string;
+
+  @IsOptional()
+  @IsString()
+  userName?: string;
+
+  @IsOptional()
+  @IsString()
   action?: string;
 
   @IsOptional()

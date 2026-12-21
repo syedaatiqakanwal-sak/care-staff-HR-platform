@@ -18,6 +18,8 @@ import {
     Modal,
 } from '@mantine/core';
 import { ClipboardList, Upload, Eye, Save, Plus, Trash } from 'lucide-react';
+import { formatDate } from '../../utils/formatDate';
+import { UkDateInput } from '../UkDateInput';
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 
@@ -791,8 +793,14 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
         const statusLabels = status.summary.distinct.map(
             (value) => STATUS_OPTIONS.find((option) => option.value === value)?.label || value,
         );
-        const enrollmentNote = fieldNote(enrollment.summary);
-        const completionNote = fieldNote(completion.summary);
+        const enrollmentNote = fieldNote(
+            enrollment.summary,
+            enrollment.summary.distinct.map((value) => formatDate(value, value)),
+        );
+        const completionNote = fieldNote(
+            completion.summary,
+            completion.summary.distinct.map((value) => formatDate(value, value)),
+        );
         const statusNote = fieldNote(status.summary, statusLabels);
         const documentHolders: InHouseRecord[] = [];
         const seenPaths = new Set<string>();
@@ -825,27 +833,25 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                 </Table.Td>
                 <Table.Td>
                     {canEdit ? (
-                        <TextInput
-                            type="date"
+                        <UkDateInput
                             size="xs"
                             value={enrollment.shown}
                             onChange={(event) => setCertificateDraft(key, 'enrollmentDate', event.currentTarget.value)}
                         />
                     ) : (
-                        <Text size="xs">{enrollment.summary.kind === 'mixed' ? 'Mixed' : (enrollment.shown || '')}</Text>
+                        <Text size="xs">{enrollment.summary.kind === 'mixed' ? 'Mixed' : formatDate(enrollment.shown, '')}</Text>
                     )}
                     {enrollmentNote && <Text size="xs" c="dimmed" mt={4}>{enrollmentNote}</Text>}
                 </Table.Td>
                 <Table.Td>
                     {canEdit ? (
-                        <TextInput
-                            type="date"
+                        <UkDateInput
                             size="xs"
                             value={completion.shown}
                             onChange={(event) => setCertificateDraft(key, 'completionDate', event.currentTarget.value)}
                         />
                     ) : (
-                        <Text size="xs">{completion.summary.kind === 'mixed' ? 'Mixed' : (completion.shown || '')}</Text>
+                        <Text size="xs">{completion.summary.kind === 'mixed' ? 'Mixed' : formatDate(completion.shown, '')}</Text>
                     )}
                     {completionNote && <Text size="xs" c="dimmed" mt={4}>{completionNote}</Text>}
                 </Table.Td>
@@ -1103,8 +1109,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                                                     </Text>
                                                 </Table.Td>
                                                 <Table.Td>
-                                                    <TextInput
-                                                        type="date"
+                                                    <UkDateInput
                                                         size="xs"
                                                         value={record.enrollmentDate || ''}
                                                         disabled={!canEdit}
@@ -1114,8 +1119,7 @@ export const InHouseTrainingTab = ({ profile, canEdit }: InHouseTrainingTabProps
                                                     />
                                                 </Table.Td>
                                                 <Table.Td>
-                                                    <TextInput
-                                                        type="date"
+                                                    <UkDateInput
                                                         size="xs"
                                                         value={record.completionDate || ''}
                                                         disabled={!canEdit}

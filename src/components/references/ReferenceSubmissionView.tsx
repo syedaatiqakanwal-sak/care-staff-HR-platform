@@ -323,13 +323,13 @@ export function ReferenceSubmissionView({
       mark('Telephone No', data.telephone);
       mark('Your Position', data.position);
     } else {
-      mark('Position(s) Held at your Organisation', data.positionHeld);
+      mark('Position(s) held at your organisation', data.positionHeld);
       mark('Employment start date', data.employmentStartDate);
-      mark('Final Salary', data.finalSalary);
+      mark('Final salary', data.finalSalary);
       mark('Employment end date', data.employmentEndDate);
-      mark('Main Duties / Responsibilities', data.mainDuties);
-      mark('Capacity in which Candidate is known', data.relationship);
-      mark('How long have you known the Candidate', data.yearsKnown);
+      mark('Main duties / responsibilities', data.mainDuties);
+      mark('Capacity in which candidate is known', data.relationship);
+      mark('How long have you known the candidate', data.yearsKnown);
       mark('Reason for leaving', data.reasonForLeaving);
       mark('Performance management / safeguarding / disciplinary action', data.performanceManagement);
       if (data.performanceManagement === true) {
@@ -425,26 +425,26 @@ export function ReferenceSubmissionView({
           <Section>
             {!isPersonal && (
               <Text fw={700} mb="md" c="#1A1D21">
-                Reference Information
+                Reference information
               </Text>
             )}
             <Stack gap="md">
               {!isPersonal && (
                 <>
-                  <Answer label="Position(s) Held at your Organisation" value={data.positionHeld} />
+                  <Answer label="Position(s) held at your organisation" value={data.positionHeld} />
                   <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                     <Answer label="Employment start date" value={data.employmentStartDate} />
-                    <Answer label="Final Salary" value={data.finalSalary} />
+                    <Answer label="Final salary" value={data.finalSalary} />
                   </SimpleGrid>
                   <Answer label="Employment end date" value={data.employmentEndDate} />
-                  <Answer label="Main Duties / Responsibilities" value={data.mainDuties} multiline />
+                  <Answer label="Main duties / responsibilities" value={data.mainDuties} multiline />
                 </>
               )}
               <Answer
                 label={
                   isPersonal
                     ? 'Relation to the Candidate is known to you: i.e. Working Colleague, Study Fellow, Study & Work Colleague, etc.'
-                    : 'Capacity in which Candidate is known (e.g, Employee, Co-Worker, Colleague)'
+                    : 'Capacity in which candidate is known (e.g. employee, co-worker, colleague)'
                 }
                 value={data.relationship}
               />
@@ -452,7 +452,7 @@ export function ReferenceSubmissionView({
                 label={
                   isPersonal
                     ? 'How long have you known the Candidate? i.e. Over 10 years or 5 Years Plus'
-                    : 'How long have you known the Candidate?'
+                    : 'How long have you known the candidate?'
                 }
                 value={data.yearsKnown || data.howLongKnown}
               />

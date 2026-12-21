@@ -17,6 +17,7 @@ import {
 import { ScrollText } from 'lucide-react';
 import axios from 'axios';
 import { useCallback, useEffect, useState } from 'react';
+import { UkDateInput } from './UkDateInput';
 
 type AuditRow = {
   id: string;
@@ -63,8 +64,8 @@ export function AuditLogPage() {
   const [loading, setLoading] = useState(true);
 
   const [entityType, setEntityType] = useState('');
-  const [entityId, setEntityId] = useState('');
-  const [userId, setUserId] = useState('');
+  const [staffName, setStaffName] = useState('');
+  const [userName, setUserName] = useState('');
   const [action, setAction] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -78,8 +79,8 @@ export function AuditLogPage() {
         offset: (page - 1) * PAGE_SIZE,
       };
       if (entityType) params.entityType = entityType;
-      if (entityId) params.entityId = entityId;
-      if (userId) params.userId = userId;
+      if (staffName.trim()) params.staffName = staffName.trim();
+      if (userName.trim()) params.userName = userName.trim();
       if (action) params.action = action;
       if (from) params.from = from;
       if (to) params.to = to;
@@ -96,7 +97,7 @@ export function AuditLogPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, entityType, entityId, userId, action, from, to]);
+  }, [page, entityType, staffName, userName, action, from, to]);
 
   useEffect(() => {
     fetchLogs();
@@ -117,8 +118,8 @@ export function AuditLogPage() {
           Audit log
         </Title>
         <Text c="dimmed" size="sm" mb="xl">
-          Who changed what, restricted to Admin and Manager. HR notes, payroll, documents,
-          users, and leave approvals are logged here.
+          This log records changes to HR notes, payroll, documents, users, and leave approvals.
+          Access is restricted to Admin and Manager.
         </Text>
 
         <Paper p="md" radius="lg" withBorder mb="lg">
@@ -146,21 +147,21 @@ export function AuditLogPage() {
               maw={160}
             />
             <TextInput
-              label="Entity ID"
-              value={entityId}
-              onChange={(e) => setEntityId(e.currentTarget.value)}
-              placeholder="UUID"
-              maw={280}
+              label="Staff name"
+              value={staffName}
+              onChange={(e) => setStaffName(e.currentTarget.value)}
+              placeholder="Staff name"
+              maw={220}
             />
             <TextInput
-              label="User ID"
-              value={userId}
-              onChange={(e) => setUserId(e.currentTarget.value)}
-              placeholder="Actor UUID"
-              maw={280}
+              label="User name"
+              value={userName}
+              onChange={(e) => setUserName(e.currentTarget.value)}
+              placeholder="User name"
+              maw={220}
             />
-            <TextInput label="From" type="date" value={from} onChange={(e) => setFrom(e.currentTarget.value)} />
-            <TextInput label="To" type="date" value={to} onChange={(e) => setTo(e.currentTarget.value)} />
+            <UkDateInput label="From" value={from} onChange={(e) => setFrom(e.currentTarget.value)} />
+            <UkDateInput label="To" value={to} onChange={(e) => setTo(e.currentTarget.value)} />
             <Button
               color="brandBlue"
               loading={loading}

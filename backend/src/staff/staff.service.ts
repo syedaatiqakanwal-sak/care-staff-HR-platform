@@ -917,7 +917,9 @@ export class StaffService {
             return { items: [], archivedDocumentIds: [] as string[] };
         }
 
-        await this.migrateFurtherRtwIntoHistory(profile);
+        // Do not auto-migrate further_* RTW into history here — that form stays under
+        // Further document check and is saved on the profile like before.
+        // Migration still runs from addNewRtw when archiving the initial/current check.
 
         const rows = await this.rtwHistoryRepository.find({
             where: { staffId: profile.id },

@@ -18,6 +18,7 @@ import {
 import axios from 'axios';
 import { notifications } from '@mantine/notifications';
 import { Check, X, UserPlus, Hash, Mail, Phone, Lock } from 'lucide-react';
+import { UkDateInput } from './UkDateInput';
 
 const BRAND_GREEN = '#139639';
 const BRAND_SOFT = '#F0FAF4';
@@ -393,9 +394,8 @@ export function AddStaffModal({ opened, onClose, onCreated }: AddStaffModalProps
                                         onChange={(e) => setField('jobType', e.target.value)}
                                         styles={inputStyles}
                                     />
-                                    <TextInput
+                                    <UkDateInput
                                         label="Start date"
-                                        type="date"
                                         value={form.startDate}
                                         onChange={(e) => setField('startDate', e.target.value)}
                                         styles={inputStyles}

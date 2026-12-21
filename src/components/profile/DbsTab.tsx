@@ -27,6 +27,7 @@ import { DocumentViewButton } from '../documents/DocumentViewButton';
 import { isManagementRole, canMutate } from '../../utils/roles';
 import { useState, useEffect } from 'react';
 import type { StaffDocumentDto } from '../../types/documents';
+import { UkDateInput } from '../UkDateInput';
 
 const DBS_EXPLANATION =
   'Lets Care All Ltd recognises that DBS certificates do not have an official expiry date. To ensure the continued suitability of its workforce, all employees are required to complete an annual declaration confirming whether there have been any changes to their criminal record or DBS status since their last DBS check. Lets Care All Ltd will normally undertake a new DBS check every three years, or sooner where deemed necessary based on risk assessment, regulatory requirements, or changes in an employee\'s circumstances.';
@@ -237,24 +238,21 @@ export function DbsTab({ profile }: DbsTabProps) {
             required
           />
           <Group grow>
-            <TextInput
+            <UkDateInput
               label="Issue date"
-              type="date"
               value={issueDate}
               onChange={(e) => setIssueDate(e.currentTarget.value)}
               readOnly={!canEdit}
             />
-            <TextInput
+            <UkDateInput
               label="Next DBS Check Date"
-              type="date"
               value={renewalDate}
               onChange={(e) => setRenewalDate(e.currentTarget.value)}
               readOnly={!canEdit}
             />
           </Group>
-          <TextInput
+          <UkDateInput
             label="Next DBS Declaration Date"
-            type="date"
             value={nextDeclarationDate}
             onChange={(e) => setNextDeclarationDate(e.currentTarget.value)}
             readOnly={!canEdit}
@@ -283,8 +281,7 @@ export function DbsTab({ profile }: DbsTabProps) {
                   <Text size="sm" fw={500} mb={4}>
                     Certificate Print Date
                   </Text>
-                  <TextInput
-                    type="date"
+                  <UkDateInput
                     value={enrolledDate}
                     onChange={(e) => setEnrolledDate(e.currentTarget.value)}
                     disabled={!canEdit}
@@ -294,8 +291,7 @@ export function DbsTab({ profile }: DbsTabProps) {
                   <Text size="sm" fw={500} mb={4}>
                     Check Performed Date
                   </Text>
-                  <TextInput
-                    type="date"
+                  <UkDateInput
                     value={dateForNextChecking}
                     onChange={(e) => setDateForNextChecking(e.currentTarget.value)}
                     disabled={!canEdit}
@@ -305,8 +301,7 @@ export function DbsTab({ profile }: DbsTabProps) {
                   <Text size="sm" fw={500} mb={4}>
                     Next Check Due Date
                   </Text>
-                  <TextInput
-                    type="date"
+                  <UkDateInput
                     value={nextCheckDueDate}
                     onChange={(e) => setNextCheckDueDate(e.currentTarget.value)}
                     disabled={!canEdit}

@@ -109,49 +109,44 @@ export class HrReportsService {
     `);
   }
 
-  private async querySupervisionOverdueRows() {
-    return this.dataSource.query(`
-      SELECT sp."userId", sp."firstName", sp."lastName",
+  /** Same due rule as the dashboard tiles: incomplete forms dated today or earlier (Europe/London). */
+  private async queryDueFormRows(formType: 'review' | 'supervision' | 'appraisal', dateAlias: string) {
+    return this.dataSource.query(
+      `
+      SELECT u.id AS "userId",
+             COALESCE(sp."firstName", rf."staffName") AS "firstName",
+             sp."lastName" AS "lastName",
              COALESCE(sp."lcaNumber", sp."ilccsNumber") AS lcacs,
-             MAX(rf."dateOfReview")::text AS "lastSupervisionDate"
-      FROM staff_profiles sp
-      JOIN users u ON u.id = sp."userId" AND u.role = 'STAFF'
-      LEFT JOIN review_forms rf ON rf."staffId" = sp.id AND rf."formType" = 'supervision'
-      WHERE u."createdAt" < NOW() - INTERVAL '90 days'
-      GROUP BY sp.id, sp."userId", sp."firstName", sp."lastName", sp."lcaNumber", sp."ilccsNumber"
-      HAVING MAX(rf."dateOfReview") IS NULL OR MAX(rf."dateOfReview") < CURRENT_DATE - INTERVAL '180 days'
-      ORDER BY "lastSupervisionDate" NULLS FIRST
-    `);
+             rf."dateOfReview"::text AS "${dateAlias}"
+      FROM review_forms rf
+      LEFT JOIN staff_profiles sp ON sp.id = rf."staffId"
+      LEFT JOIN users u ON u.id = sp."userId"
+      WHERE rf."formType" = $1
+        AND rf."dateOfReview" IS NOT NULL
+        AND rf."dateOfReview" <= (timezone('Europe/London', now()))::date
+        AND (
+          rf."careStaffSignature" IS NULL OR BTRIM(rf."careStaffSignature") = ''
+          OR (
+            rf."formSubType" NOT IN ('Appraisal Form 3 Self Review', 'Appraisal Form 4 Self Review')
+            AND (rf."reviewerSignature" IS NULL OR BTRIM(rf."reviewerSignature") = '')
+          )
+        )
+      ORDER BY rf."dateOfReview" ASC, sp."lastName" NULLS LAST
+      `,
+      [formType],
+    );
+  }
+
+  private async querySupervisionOverdueRows() {
+    return this.queryDueFormRows('supervision', 'lastSupervisionDate');
   }
 
   private async queryAppraisalDueRows() {
-    return this.dataSource.query(`
-      SELECT sp."userId", sp."firstName", sp."lastName",
-             COALESCE(sp."lcaNumber", sp."ilccsNumber") AS lcacs,
-             MAX(rf."dateOfReview")::text AS "lastAppraisalDate"
-      FROM staff_profiles sp
-      JOIN users u ON u.id = sp."userId" AND u.role = 'STAFF'
-      LEFT JOIN review_forms rf ON rf."staffId" = sp.id AND rf."formType" = 'appraisal'
-      WHERE u."createdAt" < NOW() - INTERVAL '365 days'
-      GROUP BY sp.id, sp."userId", sp."firstName", sp."lastName", sp."lcaNumber", sp."ilccsNumber"
-      HAVING MAX(rf."dateOfReview") IS NULL OR MAX(rf."dateOfReview") < CURRENT_DATE - INTERVAL '365 days'
-      ORDER BY "lastAppraisalDate" NULLS FIRST
-    `);
+    return this.queryDueFormRows('appraisal', 'lastAppraisalDate');
   }
 
   private async queryReviewOverdueRows() {
-    return this.dataSource.query(`
-      SELECT sp."userId", sp."firstName", sp."lastName",
-             COALESCE(sp."lcaNumber", sp."ilccsNumber") AS lcacs,
-             MAX(rf."dateOfReview")::text AS "lastReviewDate"
-      FROM staff_profiles sp
-      JOIN users u ON u.id = sp."userId" AND u.role = 'STAFF'
-      LEFT JOIN review_forms rf ON rf."staffId" = sp.id AND rf."formType" = 'review'
-      WHERE u."createdAt" < NOW() - INTERVAL '60 days'
-      GROUP BY sp.id, sp."userId", sp."firstName", sp."lastName", sp."lcaNumber", sp."ilccsNumber"
-      HAVING MAX(rf."dateOfReview") IS NULL OR MAX(rf."dateOfReview") < CURRENT_DATE - INTERVAL '60 days'
-      ORDER BY "lastReviewDate" NULLS FIRST
-    `);
+    return this.queryDueFormRows('review', 'lastReviewDate');
   }
 
   private async queryStaffTurnoverRows() {
@@ -342,7 +337,7 @@ export class HrReportsService {
         lastSupervisionDate: r.lastSupervisionDate || 'Never',
         daysOverdue: this.daysOverdue(
           r.lastSupervisionDate ? String(r.lastSupervisionDate) : null,
-          180,
+          0,
         ),
       })),
     };
@@ -359,7 +354,7 @@ export class HrReportsService {
         lastAppraisalDate: r.lastAppraisalDate || 'Never',
         daysOverdue: this.daysOverdue(
           r.lastAppraisalDate ? String(r.lastAppraisalDate) : null,
-          365,
+          0,
         ),
       })),
     };
@@ -376,7 +371,7 @@ export class HrReportsService {
         lastReviewDate: r.lastReviewDate || 'Never',
         daysOverdue: this.daysOverdue(
           r.lastReviewDate ? String(r.lastReviewDate) : null,
-          60,
+          0,
         ),
       })),
     };

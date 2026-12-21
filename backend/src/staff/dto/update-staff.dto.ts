@@ -88,6 +88,12 @@ export class UpdateStaffDto {
     passportExpiry?: string | null;
 
     @IsOptional()
+    @EmptyDateToNull()
+    @ValidateIf((_, v) => v !== null && v !== undefined)
+    @IsDateString({}, { message: 'passportIssueDate must be a valid date (YYYY-MM-DD)' })
+    passportIssueDate?: string | null;
+
+    @IsOptional()
     @Transform(({ value }) => {
         if (value === '' || value === null || value === undefined) return null;
         if (value === true || value === 'true' || value === 1 || value === '1') return true;

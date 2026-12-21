@@ -13,6 +13,7 @@ import {
     ReferenceFlagBadges,
     isCompanyEmail,
 } from '../references/refereeChecks';
+import { UkDateInput } from '../UkDateInput';
 
 interface ReferencesTabProps {
     isEditing: boolean;
@@ -973,7 +974,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                             <ThemeIcon size={48} radius="md" variant="light" color="brandBlue">
                                 <Briefcase size={24} />
                             </ThemeIcon>
-                            <Text fw={700} size="lg">Reference Form</Text>
+                            <Text fw={700} size="lg">Professional Reference</Text>
                         </Stack>
                     </Paper>
                 </SimpleGrid>
@@ -1185,7 +1186,7 @@ export const ReferencesTab = ({ isEditing, profile }: ReferencesTabProps) => {
                                 <Title order={5} mb="sm">Office use only</Title>
                                 <Stack gap="sm">
                                     <TextInput label="Reference verified by Name" value={officeUse.verifiedBy} onChange={(e) => setOfficeUse({ ...officeUse, verifiedBy: e.target.value })} />
-                                    <TextInput label="Date" type="date" value={officeUse.date} onChange={(e) => setOfficeUse({ ...officeUse, date: e.target.value })} />
+                                    <UkDateInput label="Date" value={officeUse.date} onChange={(e) => setOfficeUse({ ...officeUse, date: e.target.value })} />
                                     <Textarea label="Additional Note" minRows={3} value={officeUse.note} onChange={(e) => setOfficeUse({ ...officeUse, note: e.target.value })} />
                                     <Group justify="flex-end">
                                         <Button loading={savingOfficeUse} onClick={async () => {

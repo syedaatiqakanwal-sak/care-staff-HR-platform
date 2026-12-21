@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Upload } from 'lucide-react';
 import { isManagementRole, canMutate } from '../../utils/roles';
 import type { RecruitmentRecordDto } from '../../types/recruitment';
+import { UkDateInput } from '../UkDateInput';
 
 interface RecruitmentTabProps {
   profile: { user?: { id: string }; id?: string; employmentStatus?: string };
@@ -284,10 +285,9 @@ export function RecruitmentTab({ profile, onEmploymentStatusChange }: Recruitmen
                 </Group>
               )}
               {(item.dateKey === 'shadowStartDate' || dateVal) && (
-                <TextInput
+                <UkDateInput
                   mt="sm"
                   label={isShadow ? 'Shadow start date' : 'Date completed'}
-                  type="date"
                   value={
                     isShadow
                       ? (record.shadowStartDate?.slice(0, 10) ?? '')

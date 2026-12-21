@@ -5,6 +5,7 @@ import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 import { useParams } from 'react-router-dom';
 import { CompanyEmailConfirm, isCompanyEmail } from '../references/refereeChecks';
+import { UkDateInput } from '../UkDateInput';
 
 const GENDER_OPTIONS = [
     { value: 'Male', label: 'Male' },
@@ -233,9 +234,8 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                 }}
                                 radius="md"
                             />
-                            <TextInput
+                            <UkDateInput
                                 label="Induction Date"
-                                type="date"
                                 value={profile.inductionDate ? profile.inductionDate.split('T')[0] : ''}
                                 onChange={(e) => handleChange('inductionDate', e.target.value)}
                                 readOnly={!isEditing || !isAdmin}
@@ -252,9 +252,8 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                 }}
                                 radius="md"
                             />
-                            <TextInput
+                            <UkDateInput
                                 label="Job Start Date"
-                                type="date"
                                 value={profile.startDate ? String(profile.startDate).split('T')[0] : ''}
                                 onChange={(e) => handleChange('startDate', e.target.value)}
                                 readOnly={!isEditing || !isAdmin}
@@ -395,9 +394,8 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                     }}
                                     radius="md"
                                 />
-                                <TextInput
+                                <UkDateInput
                                     label="Date of Birth"
-                                    type="date"
                                     value={profile.dateOfBirth?.split('T')[0] || ''}
                                     onChange={(e) => handleChange('dateOfBirth', e.target.value)}
                                     readOnly={!isEditing}
@@ -423,8 +421,6 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                                     readOnly={!isEditing}
                                     variant={isEditing ? 'default' : 'filled'}
                                     leftSection={<Hash size={18} />}
-                                    description="Format: AA 12 34 56 A"
-                                    inputWrapperOrder={['label', 'input', 'description', 'error']}
                                     styles={{ input: { letterSpacing: '1px', fontWeight: 700 } }}
                                     radius="md"
                                 />
@@ -710,7 +706,7 @@ export const PersonalDetailsTab = ({ profile, isEditing, onProfileChange }: Pers
                             <ThemeIcon size={48} radius="md" variant="light" color="brandBlue">
                                 <Briefcase size={24} />
                             </ThemeIcon>
-                            <Text fw={700} size="lg">Reference Form</Text>
+                            <Text fw={700} size="lg">Professional Reference</Text>
                         </Stack>
                     </Paper>
                 </SimpleGrid>

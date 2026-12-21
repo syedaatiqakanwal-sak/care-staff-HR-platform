@@ -39,7 +39,6 @@ import {
     hasDashboardAccess,
     isStaffPortalRole,
     isStrictAdmin,
-    roleLabel,
 } from '../utils/roles';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import axios from 'axios';
@@ -233,7 +232,6 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
     const dashboardUser = hasDashboardAccess();
     const strictAdmin = isStrictAdmin();
     const portalTitle = dashboardUser ? 'Admin Portal' : 'Staff Portal';
-    const portalSubtitle = roleLabel();
 
     const [unreadPolicyCount, setUnreadPolicyCount] = useState(0);
     const autoCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -464,9 +462,6 @@ export function Sidebar({ onLinkClick, hideHeader = false }: { onLinkClick?: () 
                                     }}
                                 >
                                     {portalTitle}
-                                </Text>
-                                <Text size="sm" c="#9CA3AF" fw={500} mt={2}>
-                                    {portalSubtitle}
                                 </Text>
                             </Box>
                         )}

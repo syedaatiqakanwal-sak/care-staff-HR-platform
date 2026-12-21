@@ -3,6 +3,7 @@ import { Button, Group, Modal, Select, Stack, TextInput, Textarea } from '@manti
 import { notifications } from '@mantine/notifications';
 import axios from 'axios';
 import api from '../utils/api';
+import { UkDateInput } from './UkDateInput';
 
 export type ScheduleFormType = 'review' | 'supervision' | 'appraisal';
 
@@ -236,7 +237,7 @@ export const ScheduleFormModal = ({
                         ]}
                     />
                 )}
-                <TextInput label="Date" type="date" value={date} onChange={(e) => setDate(e.currentTarget.value)} />
+                <UkDateInput label="Date" value={date} onChange={(e) => setDate(e.currentTarget.value)} />
                 <Select
                     label="Type"
                     value={subType}

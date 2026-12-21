@@ -25,6 +25,7 @@ import { SignaturePad } from './SignaturePad';
 import axios from 'axios';
 import { notifications } from '@mantine/notifications';
 import { CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { UkDateInput } from './UkDateInput';
 
 interface ReferenceData {
     id: string;
@@ -372,38 +373,36 @@ export const ReferenceSubmissionPage = () => {
                     <Paper p="md" withBorder>
                         {!isPersonal && (
                         <Title order={4} mb="md">
-                            Reference Information
+                            Reference information
                         </Title>
                         )}
                         <Stack gap="md">
                             {!isPersonal && (
                                 <>
                                     <TextInput
-                                        label="Position(s) Held at your Organisation"
+                                        label="Position(s) held at your organisation"
                                         value={formData.positionHeld}
                                         onChange={(e) => setFormData({ ...formData, positionHeld: e.target.value })}
                                     />
                                     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                                        <TextInput
+                                        <UkDateInput
                                             label="Employment start date"
-                                            type="date"
                                             value={formData.employmentStartDate}
                                             onChange={(e) => setFormData({ ...formData, employmentStartDate: e.target.value })}
                                         />
                                         <TextInput
-                                            label="Final Salary"
+                                            label="Final salary"
                                             value={formData.finalSalary}
                                             onChange={(e) => setFormData({ ...formData, finalSalary: e.target.value })}
                                         />
                                     </SimpleGrid>
-                                    <TextInput
+                                    <UkDateInput
                                         label="Employment end date"
-                                        type="date"
                                         value={formData.employmentEndDate}
                                         onChange={(e) => setFormData({ ...formData, employmentEndDate: e.target.value })}
                                     />
                                     <Textarea
-                                        label="Main Duties / Responsibilities"
+                                        label="Main duties / responsibilities"
                                         value={formData.mainDuties}
                                         onChange={(e) => setFormData({ ...formData, mainDuties: e.target.value })}
                                         minRows={3}
@@ -413,7 +412,7 @@ export const ReferenceSubmissionPage = () => {
                             <TextInput
                                 label={isPersonal
                                     ? 'Relation to the Candidate is known to you: i.e. Working Colleague, Study Fellow, Study & Work Colleague, etc.'
-                                    : 'Capacity in which Candidate is known (e.g, Employee, Co-Worker, Colleague)'}
+                                    : 'Capacity in which candidate is known (e.g. employee, co-worker, colleague)'}
                                 value={formData.relationship}
                                 onChange={(e) => setFormData({ ...formData, relationship: e.target.value })}
                                 required
@@ -421,7 +420,7 @@ export const ReferenceSubmissionPage = () => {
                             <TextInput
                                 label={isPersonal
                                     ? 'How long have you known the Candidate? i.e. Over 10 years or 5 Years Plus'
-                                    : 'How long have you known the Candidate?'}
+                                    : 'How long have you known the candidate?'}
                                 value={formData.yearsKnown}
                                 onChange={(e) => setFormData({ ...formData, yearsKnown: e.target.value })}
                                 required
@@ -621,9 +620,8 @@ export const ReferenceSubmissionPage = () => {
                                 onChange={(dataURL) => setFormData({ ...formData, signature: dataURL })}
                                 disabled={false}
                             />
-                            <TextInput
+                            <UkDateInput
                                 label="Date"
-                                type="date"
                                 value={formData.signatureDate}
                                 onChange={(e) => setFormData({ ...formData, signatureDate: e.target.value })}
                             />
@@ -688,7 +686,7 @@ export const ReferenceSubmissionPage = () => {
                         <Text size="sm" c="dimmed" mb="sm">This section is completed by Lets Care All after the reference is returned.</Text>
                         <Stack gap="sm">
                             <TextInput label="Reference verified by Name" disabled />
-                            <TextInput label="Date" type="date" disabled />
+                            <UkDateInput label="Date" disabled />
                             <Textarea label="Additional Note" minRows={3} disabled />
                         </Stack>
                     </Paper>

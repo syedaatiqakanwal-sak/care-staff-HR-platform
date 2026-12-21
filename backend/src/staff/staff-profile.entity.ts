@@ -64,6 +64,10 @@ export class StaffProfile {
     @Column({ type: 'date', nullable: true, default: null })
     passportExpiry: Date | null;
 
+    /** Passport issue date — stored on the profile, independent of the uploaded file. */
+    @Column({ type: 'date', nullable: true, default: null })
+    passportIssueDate: Date | null;
+
     @Column({ type: 'boolean', nullable: true, default: null })
     isUkNational: boolean | null;
 
